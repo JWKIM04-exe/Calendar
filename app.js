@@ -1,7 +1,7 @@
-import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300109';
-import { parseQuick } from './quick.js?v=2611300109';
-import { lunar, holidayName } from './holidays.js?v=2611300109';
-import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611300109';
+import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300115';
+import { parseQuick } from './quick.js?v=2611300115';
+import { lunar, holidayName } from './holidays.js?v=2611300115';
+import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611300115';
 
 /* ---------- 도구 ---------- */
 const $ = id => document.getElementById(id);
@@ -124,9 +124,18 @@ function barHtml(e, ds, wd) {
   return `<i class="ml ${pos}" style="--c:${colorOfEv(e)}">${label ? (whoOf(e) ? `<b>${esc(shortName(whoOf(e)))}</b>` : '') + esc(e.text) : '&nbsp;'}</i>`;
 }
 
+// 칸 높이에 들어가는 일정 줄 수 (최소 3줄)
+function slotsFor(rows) {
+  const cs = getComputedStyle(document.documentElement), px = v => parseFloat(cs.getPropertyValue(v)) || 0;
+  const head = px('--padt') + 1.5 + px('--nh') + px('--luh') + 2 + 3 + 1.5, line = px('--bh') + 2;
+  const mh = pager.clientHeight - parseFloat(getComputedStyle(panels[1]).paddingBottom || 0);
+  const gap = parseFloat(getComputedStyle(panels[1]).rowGap) || 5;
+  const cell = (mh - gap * (rows - 1)) / rows;
+  return Math.max(2, Math.min(8, Math.floor((cell - head + 2) / line)));
+}
 function monthHtml(m) {
   const s = gridStart(m), rows = rowsOf(m), today = ymd(new Date());
-  const max = rows >= 6 ? 3 : 4;
+  const max = slotsFor(rows);
   let h = '', bars = '';
   for (let r = 0; r < rows; r++) {
     const rowStart = ymd(addDays(s, r * 7)), rowEnd = ymd(addDays(s, r * 7 + 6));
@@ -157,7 +166,7 @@ function monthHtml(m) {
       const singles = all.filter(e => !isMulti(e));
       const hiddenMulti = lanesHere.filter(l => l >= max).length;
       const room = Math.max(0, max - reserve);
-      const more = Math.max(0, singles.length - room) + hiddenMulti;
+      const more = Math.max(0, singles.length - room) + hiddenMulti;   // '+n'은 칸 오른쪽 위에 작게
       const cls = ['c', 's' + wd, out ? 'out' : '', hn ? 'hol' : '', ds === today ? 'today' : '', ds === sel && !out ? 'sel' : ''].filter(Boolean).join(' ');
       h += `<div class="${cls}" data-d="${ds}" style="grid-row:${r + 1};grid-column:${c + 1}" role="button" tabindex="-1" aria-label="${d.getMonth() + 1}월 ${d.getDate()}일 ${DOW[wd]}요일${hn ? ' ' + esc(hn) : ''}, 일정 ${all.length}개">`
         + `<span class="n">${d.getDate()}</span>`
@@ -169,15 +178,8 @@ function monthHtml(m) {
 }
 
 const pager = $('pager'), panels = [...pager.children];
-function measureBars(panel) {
-  const evs = panel.querySelector('.c .evs'); if (!evs) return;
-  const probe = document.createElement('i'); probe.className = 'ph'; probe.innerHTML = '&nbsp;'; evs.prepend(probe);
-  panel.style.setProperty('--evtop', evs.offsetTop + 'px');
-  panel.style.setProperty('--bh', probe.getBoundingClientRect().height + 'px');
-  probe.remove();
-}
 function renderMonths() {
-  [-1, 0, 1].forEach((o, i) => { const { h, rows } = monthHtml(addMonths(mCur, o)); panels[i].innerHTML = h; panels[i].style.setProperty('--rows', rows); measureBars(panels[i]); });
+  [-1, 0, 1].forEach((o, i) => { const { h, rows } = monthHtml(addMonths(mCur, o)); panels[i].innerHTML = h; panels[i].style.setProperty('--rows', rows); });
   $('ym').textContent = `${mCur.getFullYear()}년 ${mCur.getMonth() + 1}월`;
   updatePill();
 }
@@ -212,7 +214,8 @@ function settle() {
 }
 pager.addEventListener('scroll', () => { moving = true; clearTimeout(settleT); settleT = setTimeout(settle, 140); }, { passive: true });
 if ('onscrollend' in window) pager.addEventListener('scrollend', () => { clearTimeout(settleT); settle(); });
-addEventListener('resize', () => { center(); panels.forEach(measureBars); });
+let rzT = 0;
+addEventListener('resize', () => { center(); clearTimeout(rzT); rzT = setTimeout(renderMonths, 150); });
 
 function goMonth(delta) { pager.scrollTo({ left: pager.clientWidth * (1 + delta), behavior: 'smooth' }); }
 function jumpTo(ds) {

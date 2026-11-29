@@ -24,6 +24,10 @@
 --red:light-dark(#e03131,#ff5c5c);--blue:light-dark(#2a6be0,#4c8dff);--sheet:light-dark(#fff,#1b1b1b);--field:light-dark(#f3f3f3,#252525);
 --pill:light-dark(#fff,#1e1e1e);--acc:light-dark(#2a6be0,#4c8dff)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* 달력 칸 머리 높이를 고정해서, 여러 날 막대가 어느 폰에서나 같은 줄에 오게 */
+:root{--padt:4px;--nh:18px;--nfs:14.5px;--luh:13px;--lufs:10.5px;--bh:15px;--efs:10.5px;--evtop:calc(var(--padt) + 1.5px + var(--nh) + var(--luh) + 2px)}
+@media(max-height:860px) and (max-width:699px){:root{--padt:3px;--nh:16px;--nfs:13.5px;--luh:11px;--lufs:9.5px;--bh:13.5px;--efs:9.5px}}
+@media(min-width:700px){:root{--padt:6px;--nh:24px;--nfs:18px;--luh:16px;--lufs:12.5px;--bh:18px;--efs:12px}}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%}
@@ -45,7 +49,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .tday{width:30px;height:30px;border:2px solid currentColor;border-radius:7px;display:grid;place-items:center;font-size:14px;font-weight:700}
 
 /* 분류 */
-.lrow{display:flex;align-items:center;gap:4px;padding:0 6px 6px 0}
+.lrow{display:flex;align-items:center;gap:4px;padding:0 6px 4px 0}
 .legend{flex:1;display:flex;gap:4px;padding:2px 0 2px 8px;overflow-x:auto;scrollbar-width:none}
 .legend::-webkit-scrollbar{display:none}
 .lg{flex:none}
@@ -66,28 +70,28 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .pager{flex:1;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
 .pager::-webkit-scrollbar{display:none}
 .month{flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:repeat(var(--rows,6),minmax(0,1fr));gap:5px;padding:0 6px calc(92px + env(safe-area-inset-bottom))}
-.c{position:relative;background:var(--cell);border-radius:10px;padding:6px 3px 4px;display:flex;flex-direction:column;align-items:center;overflow:hidden;cursor:pointer;border:1.5px solid transparent;min-height:0}
+.c{position:relative;background:var(--cell);border-radius:10px;padding:var(--padt) 3px 3px;display:flex;flex-direction:column;align-items:center;overflow:hidden;cursor:pointer;border:1.5px solid transparent;min-height:0}
 .c.out{background:var(--cellOut)}
 .c.out>.n,.c.out>.lu,.c.out>.hn{opacity:.38}
 .c.out .evs{opacity:.5}
 .c.sel{border-color:light-dark(#9a9a9a,#8a8a8a)}
-.n{font-size:clamp(15px,4.4vw,19px);font-weight:700;line-height:1.25;min-width:28px;text-align:center;border-radius:999px}
+.n{font-size:var(--nfs);font-weight:700;line-height:var(--nh);height:var(--nh);min-width:var(--nh);text-align:center;border-radius:999px;flex:none}
 .c.s0 .n,.c.hol .n{color:var(--red)}.c.s6:not(.hol) .n{color:var(--blue)}
-.c.today .n{background:var(--acc);color:#fff!important;padding:0 4px}
-.lu{font-size:clamp(11px,3.1vw,13px);color:var(--sub);line-height:calc(1.3 * clamp(11px,3.1vw,13px));height:calc(1.3 * clamp(11px,3.1vw,13px));max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.lu.hn{color:var(--red);font-size:clamp(9.5px,2.6vw,11.5px)}
+.c.today .n{background:var(--acc);color:#fff!important;padding:0 5px}
+.lu{font-size:var(--lufs);color:var(--sub);line-height:var(--luh);height:var(--luh);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
+.lu.hn{color:var(--red)}
 .hn{font-size:10px;color:var(--red);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3}
-.evs{width:100%;display:flex;flex-direction:column;gap:2px;margin-top:3px;min-height:0;overflow:hidden}
-.evs i{font-style:normal;font-size:clamp(9.5px,2.7vw,12px);line-height:1.4;padding:0 3px;border-radius:3px;background:var(--c);color:#fff;white-space:nowrap;overflow:hidden;text-overflow:clip;flex:none}
+.evs{width:100%;display:flex;flex-direction:column;gap:2px;margin-top:2px;min-height:0;overflow:hidden}
+.evs i{font-style:normal;font-size:var(--efs);line-height:var(--bh);height:var(--bh);padding:0 3px;border-radius:3px;background:var(--c);color:#fff;white-space:nowrap;overflow:hidden;text-overflow:clip;flex:none}
 .evs i.ph{visibility:hidden}
 /* 여러 날 일정: 한 주 안에서 칸을 가로지르는 하나의 막대 */
-.mbar{align-self:start;z-index:2;pointer-events:none;margin-top:calc(var(--evtop,48px) + var(--lane) * (var(--bh,16px) + 2px));height:var(--bh,16px);
-  background:var(--c);color:#fff;font-size:clamp(9.5px,2.7vw,12px);line-height:1.4;padding:0 4px;white-space:nowrap;overflow:hidden;text-overflow:clip;min-width:0}
+.mbar{align-self:start;z-index:2;pointer-events:none;margin-top:calc(var(--evtop) + var(--lane) * (var(--bh) + 2px));height:var(--bh);
+  background:var(--c);color:#fff;font-size:var(--efs);line-height:var(--bh);padding:0 4px;white-space:nowrap;overflow:hidden;text-overflow:clip;min-width:0}
 .mbar b{font-weight:700;margin-right:2px}
 .mbar.s{margin-left:4.5px;border-top-left-radius:3px;border-bottom-left-radius:3px}
 .mbar.e{margin-right:4.5px;border-top-right-radius:3px;border-bottom-right-radius:3px}
 .mbar.out{opacity:.5}
-.evs em{font-style:normal;font-size:10px;color:var(--sub);text-align:center;line-height:1.2}
+.evs em{position:absolute;top:calc(var(--padt) + 1px);right:3px;font-style:normal;font-size:var(--lufs);font-weight:700;color:var(--sub);line-height:1.2;z-index:3}
 @media(min-width:700px){.evs i{text-overflow:ellipsis}.month{gap:6px;padding-left:10px;padding-right:10px}}
 
 /* 아래 추가 버튼 */
@@ -218,6 +222,13 @@ dialog.drawer{margin:0 auto 0 0;height:100dvh;max-height:100dvh;width:min(330px,
 .toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20;white-space:nowrap}
 .toast.on{opacity:1}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}.pager{scroll-behavior:auto}}
+/* 키가 작은 휴대폰 화면 (브라우저 주소창이 있을 때 등): 달력 칸을 최대한 크게 */
+@media(max-height:860px) and (max-width:699px){
+  .top{padding:6px 6px 2px}.ttl h1{font-size:23px}.ttl small{font-size:11px}.ic{width:42px;height:42px}
+  .lrow{padding-bottom:3px}.dow{padding:2px 6px 5px;font-size:13.5px}
+  .month{gap:4px;padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+  .addpill{height:52px;bottom:calc(12px + env(safe-area-inset-bottom));font-size:16.5px}.addpill svg{width:26px;height:26px}
+}
 </style>
 </head>
 <body>
@@ -329,6 +340,6 @@ dialog.drawer{margin:0 auto 0 0;height:100dvh;max-height:100dvh;width:min(330px,
 </form></dialog>
 
 <div class="toast" id="toast"></div>
-<script type="module" src="app.js?v=2611300109"></script>
+<script type="module" src="app.js?v=2611300115"></script>
 </body>
 </html>
