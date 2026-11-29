@@ -1,7 +1,7 @@
-import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611292348';
-import { parseQuick } from './quick.js?v=2611292348';
-import { lunar, holidayName } from './holidays.js?v=2611292348';
-import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611292348';
+import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300001';
+import { parseQuick } from './quick.js?v=2611300001';
+import { lunar, holidayName } from './holidays.js?v=2611300001';
+import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611300001';
 
 /* ---------- 도구 ---------- */
 const $ = id => document.getElementById(id);
@@ -31,8 +31,8 @@ setup({ group, banner, lsGet, lsSet, getMe: () => me });
 
 // 분류: 주덕회중(모두에게 보임) / 개인일정(나만 보임)
 const CAT = { cong: '주덕회중', mine: '개인일정', vote: '투표' };
-const DEF_COLORS = { cong: '#3b7cf6', mine: '#f08a24', vote: '#9b4fd6' };
-const COLOR_KEY = 'jd-cat-colors';
+const DEF_COLORS = { cong: '#1f9d6b', mine: '#f08a24', vote: '#9b4fd6' };
+const COLOR_KEY = 'jd-cat-colors-v2';
 let colors = (() => { try { return { ...DEF_COLORS, ...JSON.parse(lsGet(COLOR_KEY)) }; } catch { return { ...DEF_COLORS }; } })();
 let show = { cong: true, mine: true, vote: true };
 let votesBy = new Map();
@@ -46,7 +46,20 @@ const shortName = n => (n && n.length === 3 && /^[가-힣]+$/.test(n) ? n.slice(
 const canEdit = e => (me && e.owner === me) || !!keys[e.id];
 const WHO_KEY = 'jd-who';
 const defaultWho = () => (me ? myInfo()?.name : '') || lsGet(WHO_KEY) || '';
-const colorOfEv = e => e.color || colors[catOf(e)];
+// 사람별 개인일정 기본색: 이름으로 정해지고(김지웅은 파랑), 메뉴에서 바꿀 수 있음
+const PERSON_PALETTE = ['#2f6fdf', '#f08a24', '#d23c7a', '#e5484d', '#2aa6b8', '#d6a21f', '#5b5bd6', '#a0522d', '#7cb518', '#c2410c', '#0f766e'];
+const PERSON_FIXED = { '김지웅': '#2f6fdf' };
+const PC_KEY = `jd-person-colors-${group}`;
+let personOver = (() => { try { return JSON.parse(lsGet(PC_KEY)) || {}; } catch { return {}; } })();
+function personColor(name) {
+  name = (name || '').trim(); if (!name) return colors.mine;
+  if (personOver[name]) return personOver[name];
+  if (PERSON_FIXED[name]) return PERSON_FIXED[name];
+  let h = 0; for (const ch of name) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  const free = PERSON_PALETTE.filter(c => c !== PERSON_FIXED['김지웅']);
+  return free[h % free.length];
+}
+const colorOfEv = e => e.color || (catOf(e) === 'mine' && whoOf(e) ? personColor(whoOf(e)) : colors[catOf(e)]);
 function applyColors() {
   document.querySelectorAll('[data-cat]').forEach(b => b.style.setProperty('--c', colors[b.dataset.cat]));
   renderLegend();
@@ -149,7 +162,7 @@ addEventListener('keydown', e => {
 
 /* ---------- 분류 버튼 ---------- */
 function renderLegend() {
-  $('legend').innerHTML = Object.keys(CAT).map(k => `<button class="lg ${show[k] ? '' : 'off'}" data-lg="${k}" style="--c:${colors[k]}" aria-pressed="${show[k]}"><i></i>${CAT[k]}</button>`).join('');
+  $('legend').innerHTML = Object.keys(CAT).map(k => `<button class="lg ${show[k] ? '' : 'off'} ${k === 'mine' ? 'multi' : ''}" data-lg="${k}" style="--c:${colors[k]}" aria-pressed="${show[k]}"><i></i>${CAT[k]}</button>`).join('');
 }
 $('legend').addEventListener('click', e => {
   const b = e.target.closest('[data-lg]'); if (!b) return;
@@ -229,15 +242,16 @@ function setFCat(cat) {
   renderSwatches();
 }
 function renderSwatches() {
-  const base = colors[fCat], custom = pickColor && !SWATCHES.includes(pickColor);
+  const base = fCat === 'mine' ? personColor($('fWho').value) : colors[fCat], custom = pickColor && !SWATCHES.includes(pickColor);
   $('fColors').innerHTML =
-    `<button type="button" class="sw auto ${!pickColor ? 'on' : ''}" data-col="" style="--s:${base}">분류 색</button>` +
+    `<button type="button" class="sw auto ${!pickColor ? 'on' : ''}" data-col="" style="--s:${base}">${fCat === 'mine' ? '사람 기본색' : '분류 색'}</button>` +
     SWATCHES.map(c => `<button type="button" class="sw ${pickColor === c ? 'on' : ''}" data-col="${c}" style="--s:${c}" aria-label="색 ${c}"></button>`).join('') +
     `<label class="sw pick ${custom ? 'on' : ''}" style="--s:${custom ? pickColor : 'transparent'}" title="원하는 색"><input type="color" id="fColorPick" value="${pickColor || base}" aria-label="원하는 색 고르기"></label>`;
   $('fColorNow').style.background = pickColor || base;
 }
 $('fColors').addEventListener('click', e => { const b = e.target.closest('[data-col]'); if (!b) return; pickColor = b.dataset.col || null; renderSwatches(); });
 $('fColors').addEventListener('input', e => { if (e.target.id === 'fColorPick') { pickColor = e.target.value; renderSwatches(); } });
+$('fWho').addEventListener('input', () => { if (fCat === 'mine') renderSwatches(); });
 $('fCat').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) setFCat(b.dataset.cat); });
 
 function openAdd(ds) {
@@ -323,12 +337,13 @@ function qPreview() {
   qItems = parseQuick($('qIn').value);
   $('qPrev').innerHTML = qItems.map(q => q.error
     ? `<div class="qi bad">${esc(q.src)} — ${esc(q.error)}</div>`
-    : `<div class="qi" style="--c:${q.color || colors[qCatOf(q)]}"><span class="qd">${qLabel(q.date)}</span>${q.time ? `<span class="qt">${q.time}</span>` : ''}<span class="qx">${esc(q.text)}</span><span class="qg">${CAT[qCatOf(q)]}${q.guessedDate ? ' · 오늘' : ''}</span></div>`).join('');
+    : `<div class="qi" style="--c:${q.color || (qCatOf(q) === 'mine' ? personColor($('qWho').value) : colors[qCatOf(q)])}"><span class="qd">${qLabel(q.date)}</span>${q.time ? `<span class="qt">${q.time}</span>` : ''}<span class="qx">${esc(q.text)}</span><span class="qg">${CAT[qCatOf(q)]}${q.guessedDate ? ' · 오늘' : ''}</span></div>`).join('');
   const ok = qItems.filter(q => !q.error).length;
   $('qWhoWrap').hidden = !(qCat === 'mine' || qItems.some(q => !q.error && qCatOf(q) === 'mine'));
   $('qOk').disabled = !ok; $('qOk').textContent = ok > 1 ? `${ok}개 추가` : '추가';
 }
 $('qIn').addEventListener('input', qPreview);
+$('qWho').addEventListener('input', qPreview);
 $('qIn').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('quick').requestSubmit(); } });
 $('qCat').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (!b) return; qCat = b.dataset.cat; setCat($('qCat'), qCat); qPreview(); });
 $('quick').addEventListener('submit', async e => {
@@ -393,7 +408,10 @@ function renderMenu() {
   $('mWho').textContent = me ? `${myInfo()?.name || ''}님으로 로그인됨` : '로그인하지 않아도 이름만 적고 일정을 넣을 수 있어요';
   $('mLogin').textContent = me ? '내 정보 · 로그아웃' : '로그인';
   $('mGroup').textContent = group !== 'default' ? `그룹: ${group}` : '';
-  $('cCong').value = colors.cong; $('cMine').value = colors.mine; $('cVote').value = colors.vote;
+  $('cCong').value = colors.cong; $('cVote').value = colors.vote;
+  const names = [...new Set([...members.map(m => m.name), ...events.filter(e => catOf(e) === 'mine').map(whoOf)].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
+  $('pcList').innerHTML = names.length ? names.map(n => `<div class="crow"><span class="lgt" style="background:${personColor(n)};border-radius:50%"></span><b>${esc(n)}</b><input type="color" data-pc="${esc(n)}" value="${personColor(n)}" aria-label="${esc(n)} 개인일정 색"></div>`).join('')
+    : '<p class="fhint" style="padding:8px 6px">개인일정을 넣은 사람이 생기면 여기에 나와요.</p>';
 }
 $('menuBtn').addEventListener('click', () => { renderMenu(); $('menuDlg').showModal(); });
 $('mLogin').addEventListener('click', () => { $('menuDlg').close(); openJoin(); });
@@ -403,9 +421,14 @@ $('mInvite').addEventListener('click', async () => {
 });
 const setColor = (k, v) => { colors[k] = v; lsSet(COLOR_KEY, JSON.stringify(colors)); applyColors(); rebuildIndex(); renderMonths(); };
 $('cCong').addEventListener('input', e => setColor('cong', e.target.value));
-$('cMine').addEventListener('input', e => setColor('mine', e.target.value));
 $('cVote').addEventListener('input', e => setColor('vote', e.target.value));
-$('cReset').addEventListener('click', () => { colors = { ...DEF_COLORS }; lsSet(COLOR_KEY, JSON.stringify(colors)); renderMenu(); applyColors(); rebuildIndex(); renderMonths(); });
+$('pcList').addEventListener('input', e => {
+  const n = e.target.dataset.pc; if (!n) return;
+  personOver[n] = e.target.value; lsSet(PC_KEY, JSON.stringify(personOver));
+  e.target.parentElement.querySelector('.lgt').style.background = e.target.value;
+  rebuildIndex(); renderMonths();
+});
+$('cReset').addEventListener('click', () => { personOver = {}; lsSet(PC_KEY, '{}'); colors = { ...DEF_COLORS }; lsSet(COLOR_KEY, JSON.stringify(colors)); renderMenu(); applyColors(); rebuildIndex(); renderMonths(); });
 
 // 대화상자: 바깥 누르면 닫기, 닫기 버튼
 document.querySelectorAll('dialog').forEach(d => {
