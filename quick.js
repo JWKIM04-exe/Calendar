@@ -40,11 +40,16 @@ export function parseOne(src, now = new Date()) {
   let date = null, time = '', color = null, guessedDate = false;
   const cut = re => { const m = s.match(re); if (m) s = s.replace(m[0], ' '); return m; };
 
-  // 나만 보기: '나만보기', '나만', '비공개' 단어가 있으면
-  let priv = false;
+  // 분류: '개인'·'개인일정'·'나만'·'비공개' → 개인일정 (그 단어는 빼고), '회중'·'주덕회중' → 주덕회중 (글은 그대로)
+  let priv = false, cat = null;
   let words = src.trim().split(/\s+/);
-  const pw = words.filter(w => /^(나만보기|나만|비공개)$/.test(w));
-  if (pw.length && pw.length < words.length) { priv = true; words = words.filter(w => !pw.includes(w)); src = words.join(' '); s = ' ' + src + ' '; }
+  const pw = words.filter(w => /^(개인일정|개인|나만보기|나만|비공개)$/.test(w));
+  if (pw.length && pw.length < words.length) { priv = true; cat = 'mine'; words = words.filter(w => !pw.includes(w)); src = words.join(' '); s = ' ' + src + ' '; }
+  else {
+    const cw = words.filter(w => /^(주덕회중|회중)$/.test(w));
+    if (cw.length && cw.length < words.length) { cat = 'cong'; words = words.filter(w => !cw.includes(w)); src = words.join(' '); s = ' ' + src + ' '; }
+    else if (words.some(w => /^(주덕회중|회중)/.test(w))) cat = 'cong';
+  }
 
   // 색: 맨 끝 단어
   if (words.length > 1) {
@@ -92,7 +97,7 @@ export function parseOne(src, now = new Date()) {
 
   const text = s.replace(/\s+/g, ' ').replace(/^\s*(에|에는)\s+/, '').trim();
   if (!date) { date = today; guessedDate = true; }
-  const out = { src: src.trim(), date: ymdOf(date), time, text, color, kind: kindOf(text), guessedDate, private: priv };
+  const out = { src: src.trim(), date: ymdOf(date), time, text, color, kind: kindOf(text), guessedDate, private: priv, cat };
   if (!text) out.error = '내용이 없어요';
   return out;
 }

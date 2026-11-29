@@ -1,0 +1,148 @@
+// 저장소: Supabase(공유) 또는 로컬(이 브라우저만)
+let group = 'default', banner = () => {}, lsGet = () => null, lsSet = () => {}, getMe = () => null;
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+export function setup(ctx) { ({ group, banner, lsGet, lsSet, getMe } = ctx); }
+
+export const ERR = {
+  SESSION_INVALID: '로그인이 풀렸어요. 다시 로그인해 주세요.',
+  PW_WRONG: '비밀번호가 틀렸어요.',
+  PW_SHORT: '비밀번호는 4자 이상으로 정해 주세요.',
+  NAME_TAKEN: '이미 등록된 이름이에요. 목록에서 이름을 골라 로그인하세요.',
+  NAME_EMPTY: '이름을 입력해 주세요.',
+  NOT_OWNER: '본인 일정만 고칠 수 있어요.',
+  NO_MEMBER: '등록된 사람이 아니에요.',
+};
+export const err = code => Object.assign(new Error(ERR[code] || code), { code });
+
+/* ---------- 저장소: Supabase ---------- */
+export async function supabaseStore(url, key) {
+  const sb = async (path, opts = {}) => {
+    const res = await fetch(url + '/rest/v1/' + path, { ...opts,
+      headers: { apikey: key, 'Content-Type': 'application/json', ...(opts.headers || {}) } });
+    if (!res.ok) {
+      const t = await res.text();
+      let j = {}; try { j = JSON.parse(t); } catch {}
+      if (ERR[j.message]) throw err(j.message);
+      if (j.code === 'PGRST202' || res.status === 404 || /cal_/.test(t) && /exist|schema cache/.test(t))
+        throw new Error('서버 설정이 아직 안 됐어요. supabase.sql 전체를 SQL Editor에서 실행해 주세요.');
+      throw new Error(`서버 오류 (${res.status}) ${t.slice(0, 160)}`);
+    }
+    const t = await res.text(); return t ? JSON.parse(t) : null;
+  };
+  const G = 'grp=eq.' + encodeURIComponent(group);
+  let token = null;
+  const rpc = (fn, args) => sb('rpc/' + fn, { method: 'POST', body: JSON.stringify({ p_grp: group, ...args }) });
+  // 내 '나만 보기' 일정 (로그인했을 때만, 서버가 본인 확인 후 내줌)
+  const myPrivate = (start, end) => token
+    ? rpc('cal_my_private', { p_token: token, p_start: start, p_end: end }).then(r => (r || []).map(({ grp, created_at, ...e }) => e)).catch(() => [])
+    : Promise.resolve([]);
+  // 주기적으로 새로고침 (10초) + 창으로 돌아올 때 + 내가 저장한 직후
+  const watchers = new Set();
+  const refreshAll = () => watchers.forEach(f => f());
+  setInterval(() => { if (!document.hidden) refreshAll(); }, 10000);
+  addEventListener('focus', refreshAll);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshAll(); });
+  const watch = (load, cb) => {
+    let alive = true, busy = false;
+    const f = async () => {
+      if (busy || !alive) return; busy = true;
+      try { const v = await load(); if (alive) { cb(v); banner(''); } }
+      catch (e) { banner(e.message, true); }
+      busy = false;
+    };
+    watchers.add(f); f();
+    return () => { alive = false; watchers.delete(f); };
+  };
+  const after = p => p.then(r => { refreshAll(); return r; });
+  await sb(`cal_members?${G}&select=id&limit=1`); // 연결·테이블 확인
+  return {
+    mode: 'supabase',
+    refresh: refreshAll,
+    watchMembers: cb => watch(() => sb(`cal_members?${G}&select=id,name,org,room,st,en`), cb),
+    setToken: t => { token = t; },
+    register: m => after(rpc('cal_register', { p_name: m.name, p_org: m.org, p_room: m.room, p_st: m.st || null, p_en: m.en || null, p_pw: m.pw })),
+    login: (id, pw) => rpc('cal_login', { p_id: id, p_pw: pw }),
+    logout: () => rpc('cal_logout', { p_token: token }).catch(() => {}),
+    saveMember: m => after(rpc('cal_save_member', { p_token: token, p_name: m.name, p_org: m.org, p_room: m.room, p_st: m.st || null, p_en: m.en || null, p_new_pw: m.newPw || null })),
+    watchWeek: (start, end, cb) => watch(async () => {
+      const [pub, priv, stays, memos] = await Promise.all([
+        sb(`cal_events?${G}&date=gte.${start}&date=lte.${end}&select=id,date,time,text,kind,owner,done,color,private&order=created_at`),
+        myPrivate(start, end),
+        sb(`cal_stays?${G}&date=gte.${start}&date=lte.${end}&select=member,date,stay`),
+        sb(`cal_memos?${G}&week=gte.${start}&week=lte.${end}&select=member,week,goal,memo`),
+      ]);
+      return { events: [...pub, ...priv], stays, memos };
+    }, cb),
+    addEvent: e => after(rpc('cal_add_event', { p_token: token, p_date: e.date, p_time: e.time || null, p_text: e.text, p_kind: e.kind, p_color: e.color || null, p_private: !!e.private })),
+    updateEvent: (id, p) => after(rpc('cal_update_event', { p_token: token, p_id: id, p_done: !!p.done })),
+    deleteEvent: id => after(rpc('cal_delete_event', { p_token: token, p_id: id })),
+    editEvent: (id, e) => after(rpc('cal_edit_event', { p_token: token, p_id: id, p_time: e.time || null, p_text: e.text, p_kind: e.kind, p_color: e.color || null, p_private: !!e.private })),
+    setStay: (member, date, stay) => after(rpc('cal_set_stay', { p_token: token, p_date: date, p_stay: stay })),
+    setMemo: (member, week, data) => after(rpc('cal_set_memo', { p_token: token, p_week: week, p_goal: data.goal, p_memo: data.memo })),
+    loadRange: async (start, end) => {
+      const [pub, priv, stays] = await Promise.all([
+        sb(`cal_events?${G}&date=gte.${start}&date=lte.${end}&select=id,date,time,text,kind,owner,done,color,private&order=created_at`),
+        myPrivate(start, end),
+        sb(`cal_stays?${G}&date=gte.${start}&date=lte.${end}&select=member,date,stay`),
+      ]);
+      return { events: [...pub, ...priv], stays };
+    },
+  };
+}
+
+/* ---------- 저장소: 로컬(설정 전 미리보기) ---------- */
+async function sha(t) {
+  try { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('daechae:' + t)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
+  catch { return 'p:' + t; }
+}
+export function localStore() {
+  const KEY = `daechae-local-${group}`;
+  const load = () => { try { return JSON.parse(lsGet(KEY)) || {}; } catch { return {}; } };
+  let d = Object.assign({ members: {}, events: {}, stays: {}, memos: {} }, load());
+  const subs = new Set();
+  const emit = () => subs.forEach(f => f());
+  const put = () => { lsSet(KEY, JSON.stringify(d)); emit(); };
+  addEventListener('storage', e => { if (e.key === KEY) { d = Object.assign({ members: {}, events: {}, stays: {}, memos: {} }, load()); emit(); } });
+  const sub = f => { subs.add(f); f(); return () => subs.delete(f); };
+  const vals = (o, id = true) => Object.entries(o).map(([k, v]) => (id ? { id: k, ...v } : v));
+  return {
+    mode: 'local',
+    watchMembers: cb => sub(() => cb(vals(d.members).map(({ pw, ...r }) => r))),
+    setToken: () => {},
+    register: async m => {
+      if ((m.pw || '').length < 4) throw err('PW_SHORT');
+      if (Object.values(d.members).some(x => x.name === m.name)) throw err('NAME_TAKEN');
+      const id = uid(); d.members[id] = { name: m.name, org: m.org, room: m.room, st: m.st, en: m.en, pw: await sha(m.pw) }; put();
+      return { id, token: id };
+    },
+    login: async (id, pw) => {
+      const x = d.members[id]; if (!x) throw err('NO_MEMBER');
+      const h = await sha(pw || '');
+      if (!x.pw) { if ((pw || '').length < 4) throw err('PW_SHORT'); x.pw = h; put(); }
+      else if (x.pw !== h) throw err('PW_WRONG');
+      return id;
+    },
+    logout: async () => {},
+    saveMember: async m => {
+      const x = d.members[getMe()]; if (!x) throw err('SESSION_INVALID');
+      if (m.newPw) { if (m.newPw.length < 4) throw err('PW_SHORT'); x.pw = await sha(m.newPw); }
+      Object.assign(x, { name: m.name, org: m.org, room: m.room, st: m.st, en: m.en }); put();
+    },
+    watchWeek: (start, end, cb) => sub(() => cb({
+      events: vals(d.events).filter(e => e.date >= start && e.date <= end && (!e.private || e.owner === getMe())),
+      stays: vals(d.stays).filter(s => s.date >= start && s.date <= end),
+      memos: vals(d.memos).filter(m => m.week >= start && m.week <= end),
+    })),
+    addEvent: async e => { d.events[uid()] = { ...e, owner: getMe(), done: false }; put(); },
+    updateEvent: async (id, p) => { Object.assign(d.events[id], p); put(); },
+    deleteEvent: async id => { delete d.events[id]; put(); },
+    editEvent: async (id, e) => { const x = d.events[id]; if (!x || x.owner !== getMe()) throw err('NOT_OWNER'); Object.assign(x, { time: e.time, text: e.text, kind: e.kind, color: e.color || null, private: !!e.private }); put(); },
+    setStay: async (member, date, stay) => { d.stays[`${member}_${date}`] = { member, date, stay }; put(); },
+    setMemo: async (member, week, data) => { const k = `${member}_${week}`; d.memos[k] = { ...d.memos[k], member, week, ...data }; put(); },
+    loadRange: async (start, end) => ({
+      events: vals(d.events).filter(e => e.date >= start && e.date <= end && (!e.private || e.owner === getMe())),
+      stays: vals(d.stays).filter(x => x.date >= start && x.date <= end),
+    }),
+  };
+}
+
