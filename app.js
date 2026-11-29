@@ -1,7 +1,7 @@
-import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300001';
-import { parseQuick } from './quick.js?v=2611300001';
-import { lunar, holidayName } from './holidays.js?v=2611300001';
-import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611300001';
+import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300011';
+import { parseQuick } from './quick.js?v=2611300011';
+import { lunar, holidayName } from './holidays.js?v=2611300011';
+import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611300011';
 
 /* ---------- 도구 ---------- */
 const $ = id => document.getElementById(id);
@@ -539,3 +539,6 @@ store.watchMembers(list => {
   if (first) { first = false; if (me && !members.some(m => m.id === me)) setSession(null); }
   renderMenu(); updatePill();
 });
+
+// 앱으로 설치할 수 있게 (휴대폰 홈 화면에 추가)
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
