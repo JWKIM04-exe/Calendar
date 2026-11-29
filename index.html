@@ -203,6 +203,7 @@ dialog.drawer{margin:0 auto 0 0;height:100dvh;max-height:100dvh;width:min(330px,
 .drawer .who{color:var(--sub);font-size:14px;margin:0 0 16px}
 .mi{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:0 6px;border-bottom:1px solid var(--line);font-size:16px;text-align:left}
 .mi:last-child{border-bottom:0}
+.mi.grp{min-height:46px;font-size:15px}.mi.grp.on{font-weight:700}.mi.grp small{color:var(--sub);font-weight:400}
 .msec{margin:22px 0 6px;font-size:13px;color:var(--sub);font-weight:700}
 .crow{display:flex;align-items:center;gap:12px;padding:10px 6px;border-bottom:1px solid var(--line)}
 .crow b{flex:1;font-weight:600}
@@ -219,7 +220,7 @@ dialog.drawer{margin:0 auto 0 0;height:100dvh;max-height:100dvh;width:min(330px,
   <div id="banner" class="banner" hidden></div>
   <header class="top">
     <button class="ic" id="menuBtn" aria-label="메뉴"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg></button>
-    <div class="ttl"><small>주덕회중계획표</small><h1 id="ym">2026년 11월</h1></div>
+    <div class="ttl"><small id="appName">주덕회중계획표</small><h1 id="ym">2026년 11월</h1></div>
     <button class="ic" id="quickBtn" aria-label="글로 빠르게 추가"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5l4 4M4 20h4.5L19 9.5a2.8 2.8 0 0 0-4-4L4.5 16V20z"/><path d="M4 22.5h16"/></svg></button>
     <button class="ic" id="searchBtn" aria-label="일정 검색"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg></button>
     <button class="ic" id="todayBtn" aria-label="오늘로 가기"><span class="tday" id="todayNum">1</span></button>
@@ -283,6 +284,9 @@ dialog.drawer{margin:0 auto 0 0;height:100dvh;max-height:100dvh;width:min(330px,
   <p class="who" id="mWho"></p>
   <button class="mi" id="mLogin">로그인</button>
   <button class="mi" id="mInvite">초대 링크 복사</button>
+  <div class="msec">달력 그룹</div>
+  <div id="mGroups"></div>
+  <p class="fhint">그룹마다 일정이 따로 있어요. 고르면 그 그룹 달력이 열리고, 다음에 앱을 열 때도 그 그룹이 열려요.</p>
   <div class="msec">분류 색</div>
   <div class="crow"><b>주덕회중</b><input type="color" id="cCong" aria-label="주덕회중 색"></div>
   <div class="crow"><b>회중투표</b><input type="color" id="cVote" aria-label="회중투표 색"></div>
@@ -293,7 +297,7 @@ dialog.drawer{margin:0 auto 0 0;height:100dvh;max-height:100dvh;width:min(330px,
   <button class="mi" id="cReset" style="color:var(--sub);font-size:14px">모든 색을 기본으로</button>
   <div class="msec">안내</div>
   <p class="fhint" style="line-height:1.6">로그인하지 않아도 일정을 넣을 수 있고, 일정은 누구나 고치거나 지울 수 있어요. 매주 일요일 회중후대는 지울 수 없어요. 로그인하면 개인일정을 '나만 보기'로 숨길 수 있어요 (본인만 고칠 수 있음).</p>
-  <p class="fhint" id="mGroup" style="margin-top:10px"></p>
+
 </dialog>
 
 <!-- 로그인 -->
@@ -312,6 +316,6 @@ dialog.drawer{margin:0 auto 0 0;height:100dvh;max-height:100dvh;width:min(330px,
 </form></dialog>
 
 <div class="toast" id="toast"></div>
-<script type="module" src="app.js?v=2611300101"></script>
+<script type="module" src="app.js?v=2611300106"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
-import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300101';
-import { parseQuick } from './quick.js?v=2611300101';
-import { lunar, holidayName } from './holidays.js?v=2611300101';
-import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611300101';
+import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300106';
+import { parseQuick } from './quick.js?v=2611300106';
+import { lunar, holidayName } from './holidays.js?v=2611300106';
+import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611300106';
 
 /* ---------- 도구 ---------- */
 const $ = id => document.getElementById(id);
@@ -16,7 +16,20 @@ const lsGet = k => { try { return localStorage.getItem(k); } catch { return null
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const lsDel = k => { try { localStorage.removeItem(k); } catch {} };
 
-const group = (new URLSearchParams(location.search).get('g') || DEFAULT_GROUP).replace(/[^\w가-힣-]/g, '').slice(0, 40) || 'default';
+// 그룹: 주소의 ?g= 가 있으면 그것, 없으면 마지막에 쓴 그룹 (설치한 앱도 같은 그룹이 열리게)
+const cleanG = g => (g || '').replace(/[^\w가-힣-]/g, '').slice(0, 40);
+const group = (() => {
+  const fromUrl = cleanG(new URLSearchParams(location.search).get('g'));
+  let last = null; try { last = cleanG(localStorage.getItem('jd-group')); } catch {}
+  const g = fromUrl || last || cleanG(DEFAULT_GROUP) || 'default';
+  try {
+    localStorage.setItem('jd-group', g);
+    const known = new Set(JSON.parse(localStorage.getItem('jd-groups') || '[]')); known.add('default'); known.add(g);
+    localStorage.setItem('jd-groups', JSON.stringify([...known]));
+  } catch {}
+  return g;
+})();
+const groupLabel = g => (g === 'default' ? '기본' : g);
 const SESS_KEY = `daechae-session-${group}`;
 
 function banner(msg, err) { const b = $('banner'); b.textContent = msg; b.className = 'banner' + (err ? ' err' : ''); b.hidden = !msg; }
@@ -564,16 +577,22 @@ document.addEventListener('touchend', () => {
 function renderMenu() {
   $('mWho').textContent = me ? `${myInfo()?.name || ''}님으로 로그인됨` : '로그인하지 않아도 이름만 적고 일정을 넣을 수 있어요';
   $('mLogin').textContent = me ? '내 정보 · 로그아웃' : '로그인';
-  $('mGroup').textContent = group !== 'default' ? `그룹: ${group}` : '';
+  let known = []; try { known = JSON.parse(localStorage.getItem('jd-groups') || '[]'); } catch {}
+  known = [...new Set(['default', group, ...known])];
+  $('mGroups').innerHTML = known.map(g => `<button class="mi grp ${g === group ? 'on' : ''}" data-grp="${esc(g)}">${g === group ? '● ' : '○ '}${esc(groupLabel(g))}${g === group ? ' <small>(지금)</small>' : ''}</button>`).join('');
   $('cCong').value = colors.cong; $('cVote').value = colors.vote; $('cSoccer').value = colors.soccer; $('cG60').value = colors.g60;
   const names = [...new Set([...members.map(m => m.name), ...events.filter(e => catOf(e) === 'mine').map(whoOf)].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
   $('pcList').innerHTML = names.length ? names.map(n => `<div class="crow"><span class="lgt" style="background:${personColor(n)};border-radius:50%"></span><b>${esc(n)}</b><input type="color" data-pc="${esc(n)}" value="${personColor(n)}" aria-label="${esc(n)} 개인일정 색"></div>`).join('')
     : '<p class="fhint" style="padding:8px 6px">개인일정을 넣은 사람이 생기면 여기에 나와요.</p>';
 }
 $('menuBtn').addEventListener('click', () => { renderMenu(); $('menuDlg').showModal(); });
+$('mGroups').addEventListener('click', e => {
+  const b = e.target.closest('[data-grp]'); if (!b || b.dataset.grp === group) return;
+  location.href = `${location.pathname}?g=${encodeURIComponent(b.dataset.grp)}`;
+});
 $('mLogin').addEventListener('click', () => { $('menuDlg').close(); openJoin(); });
 $('mInvite').addEventListener('click', async () => {
-  const url = `${location.origin}${location.pathname}${group !== 'default' ? '?g=' + encodeURIComponent(group) : ''}`;
+  const url = `${location.origin}${location.pathname}?g=${encodeURIComponent(group)}`;
   try { await navigator.clipboard.writeText(url); toast('초대 링크를 복사했어요'); } catch { prompt('이 링크를 공유하세요', url); }
 });
 const setColor = (k, v) => { colors[k] = v; lsSet(COLOR_KEY, JSON.stringify(colors)); applyColors(); rebuildIndex(); renderMonths(); };
@@ -679,6 +698,7 @@ $('joinCancel').addEventListener('click', () => $('joinDlg').close());
 $('joinX').addEventListener('click', () => $('joinDlg').close());
 
 /* ---------- 시작 ---------- */
+$('appName').textContent = group === 'default' ? '주덕회중계획표' : `주덕회중계획표 · ${group}`;
 applyColors();
 const configured = !!(SUPABASE_URL && SUPABASE_KEY);
 try {
