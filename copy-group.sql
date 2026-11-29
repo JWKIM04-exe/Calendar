@@ -40,8 +40,8 @@ begin
         select 1 from cal_events t where t.grp = dst and t.auto is null and t.date = e.date
           and coalesce(t.time, '') = coalesce(e.time, '') and t.text = e.text and t.kind is not distinct from e.kind
           and coalesce(t.who, '') = coalesce(e.who, ''));
-  insert into cal_events (id, grp, date, time, text, kind, owner, done, created_at, color, private, who, anon_token_hash)
-  select x.nid, dst, x.date, x.time, x.text, x.kind, coalesce(w.new_id, x.owner), x.done, x.created_at, x.color, x.private, x.who, x.anon_token_hash
+  insert into cal_events (id, grp, date, end_date, time, text, kind, owner, done, created_at, color, private, who, anon_token_hash)
+  select x.nid, dst, x.date, x.end_date, x.time, x.text, x.kind, coalesce(w.new_id, x.owner), x.done, x.created_at, x.color, x.private, x.who, x.anon_token_hash
   from _ev x left join _who w on w.old_id = x.owner;
   get diagnostics n_ev = row_count;
   insert into _map select id, nid from _ev;

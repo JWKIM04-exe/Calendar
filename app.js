@@ -1,7 +1,7 @@
-import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300045';
-import { parseQuick } from './quick.js?v=2611300045';
-import { lunar, holidayName } from './holidays.js?v=2611300045';
-import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611300045';
+import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300050';
+import { parseQuick } from './quick.js?v=2611300050';
+import { lunar, holidayName } from './holidays.js?v=2611300050';
+import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611300050';
 
 /* ---------- 도구 ---------- */
 const $ = id => document.getElementById(id);
@@ -83,14 +83,32 @@ const rowsOf = m => { const last = new Date(m.getFullYear(), m.getMonth() + 1, 0
 
 function voteCount(id) { const v = votesBy.get(id) || []; return { y: v.filter(x => x.choice === 'yes').length, n: v.filter(x => x.choice === 'no').length }; }
 const voterName = () => (me ? myInfo()?.name : lsGet(WHO_KEY)) || '';
+const endOf = e => e.end_date || e.date;
+const isMulti = e => !!e.end_date && e.end_date > e.date;
+const rangeLabel = e => { const a = parse(e.date), b = parse(endOf(e)); return `${a.getMonth() + 1}/${a.getDate()}~${a.getMonth() === b.getMonth() ? '' : b.getMonth() + 1 + '/'}${b.getDate()}`; };
 function rebuildIndex() {
   byDate = new Map();
   for (const e of events) {
     if (!show[catOf(e)]) continue;
-    if (!byDate.has(e.date)) byDate.set(e.date, []);
-    byDate.get(e.date).push(e);
+    // 여러 날 일정은 기간의 날마다 넣음
+    let d = parse(e.date); const last = endOf(e);
+    for (let i = 0; i < 400; i++) {
+      const ds = ymd(d); if (ds > last) break;
+      if (!byDate.has(ds)) byDate.set(ds, []);
+      byDate.get(ds).push(e);
+      d = addDays(d, 1);
+    }
   }
-  for (const list of byDate.values()) list.sort((a, b) => (a.time || '99').localeCompare(b.time || '99') || (a.private ? 1 : 0) - (b.private ? 1 : 0));
+  // 여러 날 일정을 먼저 (막대가 줄 맞게), 그다음 시간 순
+  for (const list of byDate.values()) list.sort((a, b) => (isMulti(b) - isMulti(a)) || (isMulti(a) && isMulti(b) ? a.date.localeCompare(b.date) || endOf(b).localeCompare(endOf(a)) || a.id.localeCompare(b.id) : 0)
+    || (a.time || '99').localeCompare(b.time || '99') || (a.private ? 1 : 0) - (b.private ? 1 : 0));
+}
+// 칸 안 막대: 시작·중간·끝 모양, 글자는 시작일과 주의 첫날(일요일)에만
+function barHtml(e, ds, wd) {
+  if (!isMulti(e)) return `<i style="--c:${colorOfEv(e)}">${whoOf(e) ? `<b>${esc(shortName(whoOf(e)))}</b>` : ''}${esc(e.text)}</i>`;
+  const pos = ds === e.date ? 's' : ds === endOf(e) ? 'e' : 'm';
+  const label = ds === e.date || wd === 0;
+  return `<i class="ml ${pos}" style="--c:${colorOfEv(e)}">${label ? (whoOf(e) ? `<b>${esc(shortName(whoOf(e)))}</b>` : '') + esc(e.text) : '&nbsp;'}</i>`;
 }
 
 function monthHtml(m) {
@@ -105,9 +123,9 @@ function monthHtml(m) {
     const cls = ['c', 's' + wd, out ? 'out' : '', hn ? 'hol' : '', ds === today ? 'today' : '', ds === sel && !out ? 'sel' : ''].filter(Boolean).join(' ');
     h += `<div class="${cls}" data-d="${ds}" role="button" tabindex="-1" aria-label="${d.getMonth() + 1}월 ${d.getDate()}일 ${DOW[wd]}요일${hn ? ' ' + esc(hn) : ''}, 일정 ${evs.length}개">`
       + `<span class="n">${d.getDate()}</span>`
-      + (lu ? `<span class="lu">${lu.leap ? '윤' : ''}${lu.m}.${lu.d}</span>` : '')
+      + `<span class="lu">${lu ? (lu.leap ? '윤' : '') + lu.m + '.' + lu.d : '&nbsp;'}</span>`
       + (hn ? `<span class="hn">${esc(hn)}</span>` : '')
-      + `<span class="evs">${evs.slice(0, max).map(e => `<i style="--c:${colorOfEv(e)}">${whoOf(e) ? `<b>${esc(shortName(whoOf(e)))}</b>` : ''}${esc(e.text)}</i>`).join('')}${evs.length > max ? `<em>+${evs.length - max}</em>` : ''}</span></div>`;
+      + `<span class="evs">${evs.slice(0, max).map(e => barHtml(e, ds, wd)).join('')}${evs.length > max ? `<em>+${evs.length - max}</em>` : ''}</span></div>`;
   }
   return { h, rows };
 }
@@ -213,7 +231,7 @@ function renderDay() {
   const mineName = voterName();
   const head = hasVote && !me ? `<li class="vwho"><div style="flex:1"><label class="lbl" for="vWho">투표할 이름</label><input id="vWho" class="inp" maxlength="20" placeholder="이름" value="${esc(mineName)}" autocomplete="off"></div></li>` : '';
   $('dList').innerHTML = list.length ? head + list.map(e => {
-    const sub = `${CAT[catOf(e)]}${e.auto ? ' · 매주 일요일' : ''}${e.time ? ' · ' + esc(e.time) : ''}${whoOf(e) ? ' · ' + esc(whoOf(e)) : ''}${e.private ? ' · 나만 보기' : ''}`;
+    const sub = `${CAT[catOf(e)]}${isMulti(e) ? ' · ' + rangeLabel(e) : ''}${e.auto ? ' · 매주 일요일' : ''}${e.time ? ' · ' + esc(e.time) : ''}${whoOf(e) ? ' · ' + esc(whoOf(e)) : ''}${e.private ? ' · 나만 보기' : ''}`;
     if (isVote(catOf(e))) {
       const vs = votesBy.get(e.id) || [], ys = vs.filter(v => v.choice === 'yes'), ns = vs.filter(v => v.choice === 'no');
       const myc = vs.find(v => v.voter === mineName)?.choice;
@@ -268,6 +286,7 @@ function setCat(box, cat) {
 function setFCat(cat) {
   fCat = cat; setCat($('fCat'), cat);
   $('fWhoWrap').hidden = cat !== 'mine';
+  $('fEndWrap').hidden = isVote(cat);
   $('fCatHint').textContent = isVote(cat) ? '날짜를 누르면 참가·불참 투표를 할 수 있어요. 누가 투표했는지 모두 볼 수 있어요' : cat === 'cong' ? '회중 모두에게 보여요 (이름 없이)' : '이름과 함께 보여요' + (me ? ' · 아래 \'나만 보기\'를 켜면 나만 볼 수 있어요' : '');
   $('fPrivWrap').hidden = !(me && cat === 'mine') || (editId && !mineOwned(events.find(x => x.id === editId) || {}));
   renderSwatches();
@@ -290,7 +309,7 @@ function openAdd(ds) {
   $('fWho').value = defaultWho(); $('fPrivate').checked = false; $('fWhoSave').checked = saveOn();
   const d = parse(ds);
   $('evT').textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 일정 추가`;
-  $('fText').value = ''; $('fTime').value = ''; $('fDate').value = ds; $('evErr').textContent = '';
+  $('fText').value = ''; $('fTime').value = ''; $('fDate').value = ds; $('fEnd').value = ''; $('evErr').textContent = '';
   $('evDel').hidden = true; $('evOk').textContent = '저장';
   setFCat(['mine', 'vote', 'soccer'].includes(lsGet('jd-last-cat')) ? lsGet('jd-last-cat') : 'cong');
   $('evDlg').querySelector('details').open = false;
@@ -301,7 +320,7 @@ function openEdit(id) {
   editId = id; pickColor = ev.color || null;
   $('fWho').value = whoOf(ev); $('fPrivate').checked = !!ev.private; $('fWhoSave').checked = saveOn();
   $('evT').textContent = '일정 수정';
-  $('fText').value = ev.text || ''; $('fTime').value = ev.time || ''; $('fDate').value = ev.date; $('evErr').textContent = '';
+  $('fText').value = ev.text || ''; $('fTime').value = ev.time || ''; $('fDate').value = ev.date; $('fEnd').value = isMulti(ev) ? ev.end_date : ''; $('evErr').textContent = '';
   $('evDel').hidden = false; $('evOk').textContent = '수정';
   setFCat(catOf(ev));
   $('evDlg').querySelector('details').open = !!ev.color;
@@ -313,8 +332,10 @@ $('evFrm').addEventListener('submit', async e => {
   if (!who && fCat === 'mine') { $('evErr').textContent = ERR.WHO_EMPTY; $('fWho').focus(); return; }
   if (!text) { $('evErr').textContent = '내용을 적어 주세요.'; $('fText').focus(); return; }
   if (!date) { $('evErr').textContent = '날짜를 골라 주세요.'; return; }
+  const endIn = isVote(fCat) ? '' : $('fEnd').value;
+  if (endIn && endIn < date) { $('evErr').textContent = '종료일이 시작일보다 빨라요.'; $('fEnd').focus(); return; }
   const priv = !!(me && fCat === 'mine' && $('fPrivate').checked);
-  const data = { who: fCat === 'mine' ? who : '', date, time: $('fTime').value, text, kind: KIND[fCat], color: pickColor, private: priv };
+  const data = { who: fCat === 'mine' ? who : '', date, end: endIn && endIn > date ? endIn : null, time: $('fTime').value, text, kind: KIND[fCat], color: pickColor, private: priv };
   $('evOk').disabled = true;
   try {
     const old = editId ? events.find(x => x.id === editId) : null;
@@ -368,7 +389,7 @@ function qPreview() {
   qItems = parseQuick($('qIn').value);
   $('qPrev').innerHTML = qItems.map(q => q.error
     ? `<div class="qi bad">${esc(q.src)} — ${esc(q.error)}</div>`
-    : `<div class="qi" style="--c:${q.color || (qCatOf(q) === 'mine' ? personColor($('qWho').value) : colors[qCatOf(q)])}"><span class="qd">${qLabel(q.date)}</span>${q.time ? `<span class="qt">${q.time}</span>` : ''}<span class="qx">${esc(q.text)}</span><span class="qg">${CAT[qCatOf(q)]}${q.guessedDate ? ' · 오늘' : ''}</span></div>`).join('');
+    : `<div class="qi" style="--c:${q.color || (qCatOf(q) === 'mine' ? personColor($('qWho').value) : colors[qCatOf(q)])}"><span class="qd">${qLabel(q.date)}${q.end && !isVote(qCatOf(q)) ? ' ~ ' + qLabel(q.end) : ''}</span>${q.time ? `<span class="qt">${q.time}</span>` : ''}<span class="qx">${esc(q.text)}</span><span class="qg">${CAT[qCatOf(q)]}${q.guessedDate ? ' · 오늘' : ''}</span></div>`).join('');
   const ok = qItems.filter(q => !q.error).length;
   $('qWhoWrap').hidden = !(qCat === 'mine' || qItems.some(q => !q.error && qCatOf(q) === 'mine'));
   $('qOk').disabled = !ok; $('qOk').textContent = ok > 1 ? `${ok}개 추가` : '추가';
@@ -387,7 +408,7 @@ $('quick').addEventListener('submit', async e => {
   let n = 0;
   for (const q of good) {
     const cat = qCatOf(q);
-    try { await addOne({ who: cat === 'mine' ? who : '', date: q.date, time: q.time, text: q.text.slice(0, 200), kind: KIND[cat], color: q.color, private: !!(me && q.private && cat === 'mine') }); n++; }
+    try { await addOne({ who: cat === 'mine' ? who : '', date: q.date, end: isVote(cat) ? null : q.end, time: q.time, text: q.text.slice(0, 200), kind: KIND[cat], color: q.color, private: !!(me && q.private && cat === 'mine') }); n++; }
     catch (x) { failed(x); toast(store?.mode === 'supabase' && x.code === 'WHO_EMPTY' && qCatOf(q) !== 'mine' ? '서버 설정이 최신이 아니에요. supabase.sql을 다시 실행해 주세요.' : x.message); break; }
   }
   if (n) {
@@ -414,10 +435,10 @@ function sRender() {
   const q = $('sIn').value.trim().toLowerCase();
   if (!q) { $('sList').innerHTML = '<li class="empty">찾을 말을 적어 주세요</li>'; return; }
   if (!sPool) { $('sList').innerHTML = '<li class="empty">불러오는 중…</li>'; return; }
-  const hits = sPool.filter(e => show[catOf(e)] && ((e.text || '') + ' ' + whoOf(e)).toLowerCase().includes(q)).sort((a, b) => a.date.localeCompare(b.date) || (a.time || '').localeCompare(b.time || ''));
+  const hits = sPool.filter((e, i, arr) => arr.findIndex(x => x.id === e.id) === i).filter(e => show[catOf(e)] && ((e.text || '') + ' ' + whoOf(e)).toLowerCase().includes(q)).sort((a, b) => a.date.localeCompare(b.date) || (a.time || '').localeCompare(b.time || ''));
   $('sList').innerHTML = hits.length ? hits.slice(0, 80).map(e => {
     const d = parse(e.date);
-    return `<li style="--c:${colorOfEv(e)}"><span class="bar"></span><div class="tx"><small>${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()} (${DOW[d.getDay()]})${e.time ? ' ' + esc(e.time) : ''} · ${CAT[catOf(e)]}${whoOf(e) ? ' · ' + esc(whoOf(e)) : ''}</small><b>${esc(e.text)}</b></div><button class="go" data-go="${e.date}">보기</button></li>`;
+    return `<li style="--c:${colorOfEv(e)}"><span class="bar"></span><div class="tx"><small>${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()} (${DOW[d.getDay()]})${isMulti(e) ? ' ~ ' + parse(endOf(e)).getMonth() + 1 + '.' + parse(endOf(e)).getDate() : ''}${e.time ? ' ' + esc(e.time) : ''} · ${CAT[catOf(e)]}${whoOf(e) ? ' · ' + esc(whoOf(e)) : ''}</small><b>${esc(e.text)}</b></div><button class="go" data-go="${e.date}">보기</button></li>`;
   }).join('') : '<li class="empty">찾는 일정이 없어요</li>';
 }
 $('sIn').addEventListener('input', sRender);

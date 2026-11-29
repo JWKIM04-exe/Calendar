@@ -62,9 +62,24 @@ export function parseOne(src, now = new Date()) {
     if (c) { color = c; s = ' ' + words.slice(0, -1).join(' ') + ' '; }
   }
 
+  // 기간: '12월 5일~8일', '12월 5일부터 12월 8일까지', '5일~8일', '12/5~12/8'
+  let endDate = null, m;
+  if ((m = cut(/(\d{1,2})\s*월\s*(\d{1,2})\s*일?\s*(?:~|∼|-|부터)\s*(?:(\d{1,2})\s*월\s*)?(\d{1,2})\s*일?(?:\s*까지)?/))) {
+    date = new Date(today.getFullYear(), +m[1] - 1, +m[2]);
+    endDate = new Date(date.getFullYear(), (m[3] ? +m[3] : +m[1]) - 1, +m[4]); if (endDate < date) endDate.setFullYear(endDate.getFullYear() + 1);
+    if (endDate < today) { date.setFullYear(date.getFullYear() + 1); endDate.setFullYear(endDate.getFullYear() + 1); }  // 다 지난 기간이면 내년
+  } else if ((m = cut(/(?<![\d:])(\d{1,2})\s*[\/.]\s*(\d{1,2})\s*(?:~|∼|-|부터)\s*(?:(\d{1,2})\s*[\/.]\s*)?(\d{1,2})(?![\d:])(?:\s*까지)?/))) {
+    date = new Date(today.getFullYear(), +m[1] - 1, +m[2]);
+    endDate = new Date(date.getFullYear(), (m[3] ? +m[3] : +m[1]) - 1, +m[4]); if (endDate < date) endDate.setFullYear(endDate.getFullYear() + 1);
+    if (endDate < today) { date.setFullYear(date.getFullYear() + 1); endDate.setFullYear(endDate.getFullYear() + 1); }  // 다 지난 기간이면 내년
+  } else if ((m = cut(/(?<!\d)(\d{1,2})\s*일\s*(?:~|∼|-|부터)\s*(\d{1,2})\s*일(?:\s*까지)?/))) {
+    date = new Date(today.getFullYear(), today.getMonth(), +m[1]);
+    endDate = new Date(date.getFullYear(), date.getMonth(), +m[2]); if (endDate < date) endDate.setMonth(endDate.getMonth() + 1);
+    if (endDate < today) { date.setMonth(date.getMonth() + 1); endDate = new Date(date.getFullYear(), date.getMonth(), +m[2]); if (endDate < date) endDate.setMonth(endDate.getMonth() + 1); }
+  }
   // 날짜
-  let m;
-  if ((m = cut(/(?:(\d{4})\s*년\s*)?(\d{1,2})\s*월\s*(\d{1,2})\s*일(?:\s*에)?/))) {
+  if (date) {}
+  else if ((m = cut(/(?:(\d{4})\s*년\s*)?(\d{1,2})\s*월\s*(\d{1,2})\s*일(?:\s*에)?/))) {
     const y = m[1] ? +m[1] : today.getFullYear();
     date = new Date(y, +m[2] - 1, +m[3]);
     if (!m[1] && date < today) date.setFullYear(y + 1);
@@ -102,7 +117,7 @@ export function parseOne(src, now = new Date()) {
 
   const text = s.replace(/\s+/g, ' ').replace(/^\s*(에|에는)\s+/, '').trim();
   if (!date) { date = today; guessedDate = true; }
-  const out = { src: src.trim(), date: ymdOf(date), time, text, color, kind: kindOf(text), guessedDate, private: priv, cat };
+  const out = { src: src.trim(), date: ymdOf(date), end: endDate && endDate > date ? ymdOf(endDate) : null, time, text, color, kind: kindOf(text), guessedDate, private: priv, cat };
   if (!text) out.error = '내용이 없어요';
   return out;
 }
