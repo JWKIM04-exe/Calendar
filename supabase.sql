@@ -363,4 +363,54 @@ begin
 end $$;
 grant execute on function cal_vote(text, uuid, text, text, text, text) to anon, authenticated;
 
+-- ===================== 매주 일요일 '회중후대' 투표 자동 만들기 =====================
+alter table cal_events add column if not exists auto text;
+create unique index if not exists cal_events_auto_uniq on cal_events (grp, date, auto) where auto is not null;
+revoke select on cal_events from anon, authenticated;
+grant select (id, grp, date, time, text, kind, owner, done, created_at, color, private, who, auto) on cal_events to anon, authenticated;
+
+-- 보는 기간의 일요일마다 하나씩 (이미 있으면 그대로). 지난 일주일 전부터, 최대 200일까지만
+create or replace function cal_ensure_sundays(p_grp text, p_start date, p_end date)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+declare s date := greatest(p_start, current_date - 7); e date := least(p_end, greatest(p_start, current_date - 7) + 200);
+begin
+  if s > e then return; end if;
+  insert into cal_events (grp, date, text, kind, owner, private, auto)
+  select p_grp, d::date, '회중후대', '투표', '', false, 'sun-hosp'
+  from generate_series(s, e, interval '1 day') d
+  where extract(dow from d) = 0
+  on conflict do nothing;
+end $$;
+grant execute on function cal_ensure_sundays(text, date, date) to anon, authenticated;
+
+-- ===================== 불참 이유 =====================
+alter table cal_votes add column if not exists reason text;
+alter table cal_votes drop constraint if exists cal_votes_reason_check;
+alter table cal_votes add constraint cal_votes_reason_check check (reason is null or char_length(reason) <= 100);
+grant select (event_id, grp, voter, choice, updated_at, reason) on cal_votes to anon, authenticated;
+
+drop function if exists cal_vote(text, uuid, text, text, text, text);
+create or replace function cal_vote(p_grp text, p_event uuid, p_voter text, p_choice text, p_key text, p_token text default null, p_reason text default null)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+declare m text; v text; r cal_votes%rowtype; rs text := case when p_choice = 'no' then nullif(left(trim(coalesce(p_reason, '')), 100), '') end;
+begin
+  if not exists (select 1 from cal_events where id = p_event and grp = p_grp and kind = '투표') then raise exception 'NO_VOTE'; end if;
+  if coalesce(p_token, '') <> '' then
+    select member into m from cal_sessions where token_hash = cal_hash(p_token) and grp = p_grp;
+  end if;
+  if m is not null then select name into v from cal_members where grp = p_grp and id = m;
+  else v := left(trim(coalesce(p_voter, '')), 20); end if;
+  if coalesce(v, '') = '' then raise exception 'WHO_EMPTY'; end if;
+  if m is null and coalesce(p_key, '') = '' then raise exception 'NOT_OWNER'; end if;
+  select * into r from cal_votes where event_id = p_event and voter = v;
+  if found and m is null and (r.key_hash is null or r.key_hash <> cal_hash(p_key)) then raise exception 'VOTE_TAKEN'; end if;
+  if p_choice = 'cancel' then delete from cal_votes where event_id = p_event and voter = v; return; end if;
+  if p_choice not in ('yes', 'no') then raise exception 'BAD_CHOICE'; end if;
+  insert into cal_votes (event_id, grp, voter, choice, member, key_hash, reason, updated_at)
+  values (p_event, p_grp, v, p_choice, m, case when coalesce(p_key, '') <> '' then cal_hash(p_key) end, rs, now())
+  on conflict (event_id, voter) do update set choice = excluded.choice, reason = excluded.reason, updated_at = now(),
+    member = coalesce(excluded.member, cal_votes.member), key_hash = coalesce(cal_votes.key_hash, excluded.key_hash);
+end $$;
+grant execute on function cal_vote(text, uuid, text, text, text, text, text) to anon, authenticated;
+
 notify pgrst, 'reload schema';

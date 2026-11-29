@@ -1,7 +1,7 @@
-import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300014';
-import { parseQuick } from './quick.js?v=2611300014';
-import { lunar, holidayName } from './holidays.js?v=2611300014';
-import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611300014';
+import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300018';
+import { parseQuick } from './quick.js?v=2611300018';
+import { lunar, holidayName } from './holidays.js?v=2611300018';
+import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611300018';
 
 /* ---------- 도구 ---------- */
 const $ = id => document.getElementById(id);
@@ -179,23 +179,27 @@ $('legend').addEventListener('click', e => {
 
 /* ---------- 데이터 ---------- */
 let unWatch = null;
+const ensured = new Set();
+let reasonFor = null;  // 불참 이유를 적는 중인 투표
 function watchRange() {
   if (!store) return;
   if (unWatch) unWatch();
   const start = ymd(gridStart(addMonths(mCur, -1))), end = ymd(addDays(gridStart(addMonths(mCur, 2)), 6));
+  // 매주 일요일 '회중후대' 투표 (서버가 없는 것만 만듦)
+  if (store.ensureSundays && !ensured.has(start + end)) { ensured.add(start + end); store.ensureSundays(start, end); }
   unWatch = store.watchWeek(start, end, d => {
     events = d.events || [];
     votesBy = new Map();
     for (const v of d.votes || []) { if (!votesBy.has(v.event_id)) votesBy.set(v.event_id, []); votesBy.get(v.event_id).push(v); }
     rebuildIndex();
     if (!moving) renderMonths();
-    if ($('dayDlg').open && document.activeElement?.id !== 'vWho') renderDay();
+    if ($('dayDlg').open && !['vWho', 'vReason'].includes(document.activeElement?.id)) renderDay();
   });
 }
 
 /* ---------- 하루 보기 ---------- */
 let dayDs = null;
-function openDay(ds) { dayDs = ds; renderDay(); if (!$('dayDlg').open) $('dayDlg').showModal(); }
+function openDay(ds) { dayDs = ds; reasonFor = null; renderDay(); if (!$('dayDlg').open) $('dayDlg').showModal(); }
 function renderDay() {
   const d = parse(dayDs), hn = holidayName(d), lu = lunar(d);
   $('dTitle').textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 ${DOW[d.getDay()]}요일`;
@@ -205,31 +209,48 @@ function renderDay() {
   const mineName = voterName();
   const head = hasVote && !me ? `<li class="vwho"><div style="flex:1"><label class="lbl" for="vWho">투표할 이름</label><input id="vWho" class="inp" maxlength="20" placeholder="이름" value="${esc(mineName)}" autocomplete="off"></div></li>` : '';
   $('dList').innerHTML = list.length ? head + list.map(e => {
-    const sub = `${CAT[catOf(e)]}${e.time ? ' · ' + esc(e.time) : ''}${whoOf(e) ? ' · ' + esc(whoOf(e)) : ''}${e.private ? ' · 나만 보기' : ''}`;
+    const sub = `${CAT[catOf(e)]}${e.auto ? ' · 매주 일요일' : ''}${e.time ? ' · ' + esc(e.time) : ''}${whoOf(e) ? ' · ' + esc(whoOf(e)) : ''}${e.private ? ' · 나만 보기' : ''}`;
     if (catOf(e) === 'vote') {
       const vs = votesBy.get(e.id) || [], ys = vs.filter(v => v.choice === 'yes'), ns = vs.filter(v => v.choice === 'no');
       const myc = vs.find(v => v.voter === mineName)?.choice;
       return `<li class="vote" style="--c:${colorOfEv(e)}"><span class="bar"></span><div class="tx"><small>${sub}</small><b>${esc(e.text)}</b>
         <div class="vbtns"><button class="yes ${myc === 'yes' ? 'on' : ''}" data-vote="${esc(e.id)}" data-ch="yes" aria-pressed="${myc === 'yes'}">참가 <span>${ys.length}</span></button><button class="no ${myc === 'no' ? 'on' : ''}" data-vote="${esc(e.id)}" data-ch="no" aria-pressed="${myc === 'no'}">불참 <span>${ns.length}</span></button></div>
-        <div class="vnames"><div class="vy"><b>참가</b> ${ys.length ? ys.map(v => esc(v.voter)).join(', ') : '아직 없음'}</div><div class="vn"><b>불참</b> ${ns.length ? ns.map(v => esc(v.voter)).join(', ') : '아직 없음'}</div></div>
+        ${reasonFor === e.id ? `<div class="vreason"><input id="vReason" class="inp" maxlength="100" placeholder="불참 이유 (선택)" value="${esc(vs.find(v => v.voter === mineName)?.reason || '')}" enterkeyhint="done"><div class="row" style="margin-top:8px">${myc === 'no' ? `<button class="btn" data-vcancel="${esc(e.id)}">투표 취소</button>` : `<button class="btn" data-vclose="1">닫기</button>`}<button class="btn pri" data-vno="${esc(e.id)}">${myc === 'no' ? '이유 저장' : '불참으로 투표'}</button></div></div>` : ''}
+        <div class="vnames"><div class="vy"><b>참가</b> ${ys.length ? ys.map(v => esc(v.voter)).join(', ') : '아직 없음'}</div><div class="vn"><b>불참</b> ${ns.length ? ns.map(v => esc(v.voter) + (v.reason ? ` <span class="rs">(${esc(v.reason)})</span>` : '')).join(', ') : '아직 없음'}</div></div>
         </div>${canEdit(e) ? `<button class="go" data-edit="${esc(e.id)}">수정</button>` : ''}</li>`;
     }
     return `<li style="--c:${colorOfEv(e)}"><span class="bar"></span><div class="tx"><small>${sub}</small><b>${esc(e.text)}</b></div>${canEdit(e) ? `<button class="go" data-edit="${esc(e.id)}">수정</button>` : ''}</li>`;
   }).join('') : '<li class="empty">일정이 없어요</li>';
 }
 $('dList').addEventListener('input', e => { if (e.target.id === 'vWho' && saveOn()) lsSet(WHO_KEY, e.target.value.trim()); });
+async function sendVote(id, choice, reason, btn) {
+  const name = me ? myInfo()?.name : ($('vWho')?.value.trim() || '');
+  if (!name) { toast('투표할 이름을 적어 주세요'); $('vWho')?.focus(); return false; }
+  if (!me && saveOn()) lsSet(WHO_KEY, name);
+  if (btn) btn.disabled = true;
+  try {
+    await store.vote(id, name, choice, DEVICE_KEY, reason);
+    toast(choice === 'cancel' ? '투표를 취소했어요' : choice === 'yes' ? '참가로 투표했어요' : reason ? '불참으로 투표했어요 (이유 저장)' : '불참으로 투표했어요');
+    return true;
+  } catch (x) { failed(x); toast(x.message); return false; }
+  finally { if (btn) btn.disabled = false; }
+}
 $('dList').addEventListener('click', async e => {
+  const nob = e.target.closest('[data-vno]');
+  if (nob) { if (await sendVote(nob.dataset.vno, 'no', $('vReason')?.value || '', nob)) { reasonFor = null; renderDay(); } return; }
+  const cb = e.target.closest('[data-vcancel]');
+  if (cb) { if (await sendVote(cb.dataset.vcancel, 'cancel', '', cb)) { reasonFor = null; renderDay(); } return; }
+  if (e.target.closest('[data-vclose]')) { reasonFor = null; renderDay(); return; }
   const b = e.target.closest('[data-vote]'); if (!b) return;
   const name = me ? myInfo()?.name : ($('vWho')?.value.trim() || '');
   if (!name) { toast('투표할 이름을 적어 주세요'); $('vWho')?.focus(); return; }
-  if (!me && saveOn()) lsSet(WHO_KEY, name);
   const id = b.dataset.vote, cur = (votesBy.get(id) || []).find(v => v.voter === name)?.choice;
-  const choice = cur === b.dataset.ch ? 'cancel' : b.dataset.ch;
-  b.disabled = true;
-  try { await store.vote(id, name, choice, DEVICE_KEY); toast(choice === 'cancel' ? '투표를 취소했어요' : choice === 'yes' ? '참가로 투표했어요' : '불참으로 투표했어요'); }
-  catch (x) { failed(x); toast(x.message); }
-  finally { b.disabled = false; }
+  // 불참은 이유 칸을 먼저 보여 주고, 참가는 바로 (같은 걸 다시 누르면 취소)
+  if (b.dataset.ch === 'no') { reasonFor = reasonFor === id ? null : id; renderDay(); $('vReason')?.focus(); return; }
+  await sendVote(id, cur === 'yes' ? 'cancel' : 'yes', '', b);
+  reasonFor = null;
 });
+$('dList').addEventListener('keydown', e => { if (e.target.id === 'vReason' && e.key === 'Enter' && !e.isComposing) { e.preventDefault(); $('dList').querySelector('[data-vno]')?.click(); } });
 $('dList').addEventListener('click', e => { const b = e.target.closest('[data-edit]'); if (b) openEdit(b.dataset.edit); });
 $('dAdd').addEventListener('click', () => openAdd(dayDs));
 

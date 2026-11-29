@@ -71,17 +71,18 @@ export async function supabaseStore(url, key) {
     saveMember: m => after(rpc('cal_save_member', { p_token: token, p_name: m.name, p_org: m.org, p_room: m.room, p_st: m.st || null, p_en: m.en || null, p_new_pw: m.newPw || null })),
     watchWeek: (start, end, cb) => watch(async () => {
       const [pub, priv, stays, memos] = await Promise.all([
-        sb(`cal_events?${G}&date=gte.${start}&date=lte.${end}&select=id,date,time,text,kind,owner,done,color,private,who&order=created_at`),
+        sb(`cal_events?${G}&date=gte.${start}&date=lte.${end}&select=id,date,time,text,kind,owner,done,color,private,who,auto&order=created_at`),
         myPrivate(start, end),
         sb(`cal_stays?${G}&date=gte.${start}&date=lte.${end}&select=member,date,stay`),
         sb(`cal_memos?${G}&week=gte.${start}&week=lte.${end}&select=member,week,goal,memo`),
       ]);
       const events = [...pub, ...priv];
       const ids = events.filter(e => e.kind === '투표').map(e => e.id);
-      const votes = ids.length ? await sb(`cal_votes?${G}&event_id=in.(${ids.join(',')})&select=event_id,voter,choice&order=updated_at`) : [];
+      const votes = ids.length ? await sb(`cal_votes?${G}&event_id=in.(${ids.join(',')})&select=event_id,voter,choice,reason&order=updated_at`) : [];
       return { events, stays, memos, votes };
     }, cb),
-    vote: (eventId, voter, choice, key) => after(rpc('cal_vote', { p_event: eventId, p_voter: voter, p_choice: choice, p_key: key, p_token: token })),
+    vote: (eventId, voter, choice, key, reason) => after(rpc('cal_vote', { p_event: eventId, p_voter: voter, p_choice: choice, p_key: key, p_token: token, p_reason: reason || null })),
+    ensureSundays: (start, end) => rpc('cal_ensure_sundays', { p_start: start, p_end: end }).then(() => refreshAll()).catch(() => {}),
     addEvent: e => after(rpc('cal_add_event', { p_token: token, p_date: e.date, p_time: e.time || null, p_text: e.text, p_kind: e.kind, p_color: e.color || null, p_private: !!e.private, p_who: e.who || null })),
     updateEvent: (id, p) => after(rpc('cal_update_event', { p_token: token, p_id: id, p_done: !!p.done })),
     deleteEvent: id => after(rpc('cal_delete_event', { p_token: token, p_id: id })),
@@ -93,7 +94,7 @@ export async function supabaseStore(url, key) {
     setMemo: (member, week, data) => after(rpc('cal_set_memo', { p_token: token, p_week: week, p_goal: data.goal, p_memo: data.memo })),
     loadRange: async (start, end) => {
       const [pub, priv, stays] = await Promise.all([
-        sb(`cal_events?${G}&date=gte.${start}&date=lte.${end}&select=id,date,time,text,kind,owner,done,color,private,who&order=created_at`),
+        sb(`cal_events?${G}&date=gte.${start}&date=lte.${end}&select=id,date,time,text,kind,owner,done,color,private,who,auto&order=created_at`),
         myPrivate(start, end),
         sb(`cal_stays?${G}&date=gte.${start}&date=lte.${end}&select=member,date,stay`),
       ]);
@@ -140,13 +141,25 @@ export function localStore() {
       if (m.newPw) { if (m.newPw.length < 4) throw err('PW_SHORT'); x.pw = await sha(m.newPw); }
       Object.assign(x, { name: m.name, org: m.org, room: m.room, st: m.st, en: m.en }); put();
     },
-    vote: async (eventId, voter, choice, key) => {
+    ensureSundays: async (start, end) => {
+      const t = new Date(); t.setDate(t.getDate() - 7);
+      const pad = n => String(n).padStart(2, '0'), ymd = x => `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`;
+      const [y, m, dd] = start.split('-').map(Number); let x = new Date(y, m - 1, dd); if (x < t) x = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+      let changed = false;
+      for (let i = 0; i < 200 && ymd(x) <= end; i++, x.setDate(x.getDate() + 1)) {
+        if (x.getDay() !== 0) continue;
+        const k = 'sun-' + ymd(x);
+        if (!d.events[k]) { d.events[k] = { date: ymd(x), text: '회중후대', kind: '투표', owner: '', private: false, done: false, auto: 'sun-hosp' }; changed = true; }
+      }
+      if (changed) put();
+    },
+    vote: async (eventId, voter, choice, key, reason) => {
       const ev = d.events[eventId]; if (!ev || ev.kind !== '투표') throw err('NO_VOTE');
       d.votes = d.votes || {};
       const v = getMe() ? d.members[getMe()]?.name : (voter || '').trim().slice(0, 20); if (!v) throw err('WHO_EMPTY');
       const k = `${eventId}|${v}`, old = d.votes[k];
       if (old && !getMe() && old.key !== key) throw err('VOTE_TAKEN');
-      if (choice === 'cancel') delete d.votes[k]; else d.votes[k] = { event_id: eventId, voter: v, choice, key: old?.key || key };
+      if (choice === 'cancel') delete d.votes[k]; else d.votes[k] = { event_id: eventId, voter: v, choice, reason: choice === 'no' ? (reason || '').trim().slice(0, 100) || null : null, key: old?.key || key };
       put();
     },
     watchWeek: (start, end, cb) => sub(() => cb({
