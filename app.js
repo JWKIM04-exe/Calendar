@@ -1,7 +1,7 @@
-import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300124';
-import { parseQuick } from './quick.js?v=2611300124';
-import { lunar, holidayName } from './holidays.js?v=2611300124';
-import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611300124';
+import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300126';
+import { parseQuick } from './quick.js?v=2611300126';
+import { lunar, holidayName } from './holidays.js?v=2611300126';
+import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611300126';
 
 /* ---------- 도구 ---------- */
 const $ = id => document.getElementById(id);
@@ -741,7 +741,7 @@ try {
   store = localStore();
 }
 store.setToken(session?.token || null);
-if (store.version) store.version().then(v => { if ((+v || 0) < 10) banner('서버 설정이 최신이 아니에요. Supabase SQL Editor에서 supabase.sql 전체를 다시 실행해 주세요. (누구나 수정하기·회중후대·축구투표에 필요)', true); });
+if (store.version) store.version().then(v => { if ((+v || 0) < 11) banner('서버 설정이 최신이 아니에요. Supabase SQL Editor에서 supabase.sql 전체를 다시 실행해 주세요. (누구나 수정하기·회중후대·축구투표에 필요)', true); });
 renderMonths(); center();
 requestAnimationFrame(center);
 watchRange();

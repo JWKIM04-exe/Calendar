@@ -596,9 +596,9 @@ grant execute on function cal_edit_event(text, text, uuid, text, text, text, tex
 create or replace function cal_version() returns int language sql stable as $$ select 8 $$;
 
 -- ===================== 큰 행사 날에는 회중후대 투표 없애기 =====================
--- 지역대회·지대·순대·순회대회·기념식·KMS·왕국전도학교·파모(파.모)·파이오니아모임 같은 일정이 걸린 일요일에는 '회중후대'를 만들지 않고, 이미 있으면 지움
+-- 지역대회·지대·순대·순회대회·기념식·KMS·왕국전도학교·파모(파.모)·파이오니아모임·순회방문(순방) 같은 일정이 걸린 일요일에는 '회중후대'를 만들지 않고, 이미 있으면 지움
 create or replace function cal_is_big(t text) returns boolean language sql immutable as $$
-  select coalesce(t, '') ~* '(지역\s*대회|지대|순대|순회\s*대회|기념식|kms|왕국\s*전도\s*학교|파\.?\s*모|파이오니아\s*모임)'
+  select coalesce(t, '') ~* '(지역\s*대회|지대|순대|순회\s*대회|기념식|kms|왕국\s*전도\s*학교|파\.?\s*모|파이오니아\s*모임|순회\s*방문|순방)'
 $$;
 
 create or replace function cal_clear_hosp() returns trigger language plpgsql security definer set search_path = public, extensions as $$
@@ -631,6 +631,6 @@ delete from cal_events h where h.auto = 'sun-hosp'
   and exists (select 1 from cal_events b where b.grp = h.grp and b.auto is null and cal_is_big(b.text)
               and h.date between b.date and coalesce(b.end_date, b.date));
 
-create or replace function cal_version() returns int language sql stable as $$ select 10 $$;
+create or replace function cal_version() returns int language sql stable as $$ select 11 $$;
 
 notify pgrst, 'reload schema';

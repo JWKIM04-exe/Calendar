@@ -112,8 +112,8 @@ async function sha(t) {
   try { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('daechae:' + t)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
   catch { return 'p:' + t; }
 }
-// 큰 행사(지역대회·지대·순대·순회대회·기념식·KMS·왕국전도학교·파모·파이오니아모임) 날에는 회중후대를 두지 않음
-const BIG = /(지역\s*대회|지대|순대|순회\s*대회|기념식|kms|왕국\s*전도\s*학교|파\.?\s*모|파이오니아\s*모임)/i;
+// 큰 행사(지역대회·지대·순대·순회대회·기념식·KMS·왕국전도학교·파모·파이오니아모임·순회방문·순방) 날에는 회중후대를 두지 않음
+const BIG = /(지역\s*대회|지대|순대|순회\s*대회|기념식|kms|왕국\s*전도\s*학교|파\.?\s*모|파이오니아\s*모임|순회\s*방문|순방)/i;
 export const isBig = t => BIG.test(t || '');
 export function localStore() {
   const KEY = `daechae-local-${group}`;
