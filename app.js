@@ -1,7 +1,7 @@
-import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300115';
-import { parseQuick } from './quick.js?v=2611300115';
-import { lunar, holidayName } from './holidays.js?v=2611300115';
-import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611300115';
+import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300119';
+import { parseQuick } from './quick.js?v=2611300119';
+import { lunar, holidayName } from './holidays.js?v=2611300119';
+import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611300119';
 
 /* ---------- 도구 ---------- */
 const $ = id => document.getElementById(id);
@@ -399,7 +399,7 @@ $('evFrm').addEventListener('submit', async e => {
       lsSet('jd-last-cat', fCat); if (fCat === 'mine') rememberWho(who, $('fWhoSave').checked);
       const d = parse(date); toast(`${d.getMonth() + 1}월 ${d.getDate()}일에 추가했어요`);
     }
-    $('evDlg').close();
+    $('evDlg').close(); if ($('dayDlg').open) $('dayDlg').close();  // 저장하면 하루 보기 창도 닫고 달력으로
   } catch (x) { failed(x, $('evErr')); }
   finally { $('evOk').disabled = false; }
 });
@@ -416,7 +416,7 @@ $('evDel').addEventListener('click', async () => {
     const ev = events.find(x => x.id === editId);
     if (ev && mineOwned(ev)) await store.deleteEvent(editId);
     else { await store.deleteEventAny(editId); if (keys[editId]) { delete keys[editId]; saveKeys(); } }
-    toast('지웠어요'); $('evDlg').close();
+    toast('지웠어요'); $('evDlg').close(); if ($('dayDlg').open) $('dayDlg').close();
   }
   catch (x) { failed(x, $('evErr')); }
   finally { $('evDel').disabled = false; }
