@@ -1,7 +1,7 @@
-import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300119';
-import { parseQuick } from './quick.js?v=2611300119';
-import { lunar, holidayName } from './holidays.js?v=2611300119';
-import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611300119';
+import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300124';
+import { parseQuick } from './quick.js?v=2611300124';
+import { lunar, holidayName } from './holidays.js?v=2611300124';
+import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611300124';
 
 /* ---------- 도구 ---------- */
 const $ = id => document.getElementById(id);
@@ -249,7 +249,7 @@ $('legend').addEventListener('click', e => {
 
 /* ---------- 데이터 ---------- */
 let unWatch = null;
-const ensured = new Set();
+const ensured = new Set();  // 범위별로 한 번만 (새로고침하면 다시 확인)
 let reasonFor = null;  // 불참 이유를 적는 중인 투표
 function watchRange() {
   if (!store) return;
@@ -741,7 +741,7 @@ try {
   store = localStore();
 }
 store.setToken(session?.token || null);
-if (store.version) store.version().then(v => { if ((+v || 0) < 8) banner('서버 설정이 최신이 아니에요. Supabase SQL Editor에서 supabase.sql 전체를 다시 실행해 주세요. (누구나 수정하기·회중후대·축구투표에 필요)', true); });
+if (store.version) store.version().then(v => { if ((+v || 0) < 10) banner('서버 설정이 최신이 아니에요. Supabase SQL Editor에서 supabase.sql 전체를 다시 실행해 주세요. (누구나 수정하기·회중후대·축구투표에 필요)', true); });
 renderMonths(); center();
 requestAnimationFrame(center);
 watchRange();

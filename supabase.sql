@@ -595,4 +595,42 @@ grant execute on function cal_add_event(text, text, date, text, text, text, text
 grant execute on function cal_edit_event(text, text, uuid, text, text, text, text, boolean, text, date) to anon, authenticated;
 create or replace function cal_version() returns int language sql stable as $$ select 8 $$;
 
+-- ===================== 큰 행사 날에는 회중후대 투표 없애기 =====================
+-- 지역대회·지대·순대·순회대회·기념식·KMS·왕국전도학교·파모(파.모)·파이오니아모임 같은 일정이 걸린 일요일에는 '회중후대'를 만들지 않고, 이미 있으면 지움
+create or replace function cal_is_big(t text) returns boolean language sql immutable as $$
+  select coalesce(t, '') ~* '(지역\s*대회|지대|순대|순회\s*대회|기념식|kms|왕국\s*전도\s*학교|파\.?\s*모|파이오니아\s*모임)'
+$$;
+
+create or replace function cal_clear_hosp() returns trigger language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if new.auto is null and cal_is_big(new.text) then
+    delete from cal_events where grp = new.grp and auto = 'sun-hosp' and date between new.date and coalesce(new.end_date, new.date);
+  end if;
+  return null;
+end $$;
+drop trigger if exists cal_clear_hosp_trg on cal_events;
+create trigger cal_clear_hosp_trg after insert or update of text, date, end_date on cal_events
+  for each row execute function cal_clear_hosp();
+
+create or replace function cal_ensure_sundays(p_grp text, p_start date, p_end date)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+declare s date := greatest(p_start, current_date - 7); e date := least(p_end, greatest(p_start, current_date - 7) + 200);
+begin
+  if s > e then return; end if;
+  insert into cal_events (grp, date, text, kind, owner, private, auto)
+  select p_grp, d::date, '회중후대', '투표', '', false, 'sun-hosp'
+  from generate_series(s, e, interval '1 day') d
+  where extract(dow from d) = 0
+    and not exists (select 1 from cal_events b where b.grp = p_grp and b.auto is null and cal_is_big(b.text)
+                    and d::date between b.date and coalesce(b.end_date, b.date))
+  on conflict do nothing;
+end $$;
+
+-- 지금 있는 것도 한 번 정리
+delete from cal_events h where h.auto = 'sun-hosp'
+  and exists (select 1 from cal_events b where b.grp = h.grp and b.auto is null and cal_is_big(b.text)
+              and h.date between b.date and coalesce(b.end_date, b.date));
+
+create or replace function cal_version() returns int language sql stable as $$ select 10 $$;
+
 notify pgrst, 'reload schema';

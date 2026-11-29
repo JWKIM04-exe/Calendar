@@ -112,13 +112,20 @@ async function sha(t) {
   try { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('daechae:' + t)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
   catch { return 'p:' + t; }
 }
+// 큰 행사(지역대회·지대·순대·순회대회·기념식·KMS·왕국전도학교·파모·파이오니아모임) 날에는 회중후대를 두지 않음
+const BIG = /(지역\s*대회|지대|순대|순회\s*대회|기념식|kms|왕국\s*전도\s*학교|파\.?\s*모|파이오니아\s*모임)/i;
+export const isBig = t => BIG.test(t || '');
 export function localStore() {
   const KEY = `daechae-local-${group}`;
   const load = () => { try { return JSON.parse(lsGet(KEY)) || {}; } catch { return {}; } };
   let d = Object.assign({ members: {}, events: {}, stays: {}, memos: {} }, load());
   const subs = new Set();
   const emit = () => subs.forEach(f => f());
-  const put = () => { lsSet(KEY, JSON.stringify(d)); emit(); };
+  const clearHosp = () => {
+    const big = Object.values(d.events).filter(e => !e.auto && isBig(e.text));
+    for (const [k, e] of Object.entries(d.events)) if (e.auto === 'sun-hosp' && big.some(b => e.date >= b.date && e.date <= (b.end_date || b.date))) delete d.events[k];
+  };
+  const put = () => { clearHosp(); lsSet(KEY, JSON.stringify(d)); emit(); };
   addEventListener('storage', e => { if (e.key === KEY) { d = Object.assign({ members: {}, events: {}, stays: {}, memos: {} }, load()); emit(); } });
   const sub = f => { subs.add(f); f(); return () => subs.delete(f); };
   const vals = (o, id = true) => Object.entries(o).map(([k, v]) => (id ? { id: k, ...v } : v));
@@ -153,7 +160,8 @@ export function localStore() {
       for (let i = 0; i < 200 && ymd(x) <= end; i++, x.setDate(x.getDate() + 1)) {
         if (x.getDay() !== 0) continue;
         const k = 'sun-' + ymd(x);
-        if (!d.events[k]) { d.events[k] = { date: ymd(x), text: '회중후대', kind: '투표', owner: '', private: false, done: false, auto: 'sun-hosp' }; changed = true; }
+        const dsx = ymd(x), blocked = Object.values(d.events).some(e => !e.auto && isBig(e.text) && dsx >= e.date && dsx <= (e.end_date || e.date));
+        if (!d.events[k] && !blocked) { d.events[k] = { date: dsx, text: '회중후대', kind: '투표', owner: '', private: false, done: false, auto: 'sun-hosp' }; changed = true; }
       }
       if (changed) put();
     },
