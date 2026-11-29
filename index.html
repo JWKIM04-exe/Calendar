@@ -106,8 +106,8 @@ dialog.sheet{margin:auto auto 0;width:min(560px,100vw);border-radius:22px 22px 0
 .f textarea,textarea.inp{padding:12px 14px;resize:none;line-height:1.45}
 .f input:focus,.f textarea:focus,.inp:focus{border-color:var(--acc);outline:0}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.seg button{height:52px;border-radius:14px;background:var(--field);display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;font-size:15.5px;border:2px solid transparent}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.seg button{height:52px;white-space:nowrap;border-radius:14px;background:var(--field);display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;font-size:15.5px;border:2px solid transparent}
 .seg button i{width:12px;height:12px;border-radius:50%;background:var(--c)}
 .seg button.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 16%,var(--sheet))}
 .seghint{margin:6px 2px 0;font-size:12.5px;color:var(--sub)}
@@ -130,6 +130,16 @@ details.col[open] summary::after{transform:rotate(-90deg)}
 .chk input{width:22px;height:22px;margin:0;accent-color:var(--acc);flex:none}
 .chk span{display:flex;flex-direction:column;line-height:1.3}.chk b{font-weight:600;font-size:15px}.chk small{font-size:12px;color:var(--sub)}
 .evs i b{font-weight:700;margin-right:2px}
+.vbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.vbtns button{height:46px;border-radius:12px;background:var(--field);font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:center;gap:8px;border:2px solid transparent}
+.vbtns button span{font-weight:800;opacity:.8}
+.vbtns .yes.on{border-color:#1f9d6b;background:color-mix(in srgb,#1f9d6b 18%,var(--sheet))}
+.vbtns .no.on{border-color:var(--red);background:color-mix(in srgb,var(--red) 16%,var(--sheet))}
+.vnames{margin-top:8px;font-size:13.5px;line-height:1.6;color:var(--sub)}
+.vnames b{color:var(--ink);font-weight:600}
+.vnames .vy b{color:#1f9d6b}.vnames .vn b{color:var(--red)}
+.list li.vote{align-items:flex-start}
+.vwho{padding:4px 0 10px;border-bottom:1px solid var(--line)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);opacity:0}
 
 /* 빠른 추가 */
@@ -186,7 +196,7 @@ dialog.drawer{margin:0 auto 0 0;height:100dvh;max-height:100dvh;width:min(330px,
 <dialog id="evDlg"><form id="evFrm" novalidate>
   <div class="dh"><div class="t"><h3 id="evT">일정 추가</h3></div><button type="button" class="x" data-close aria-label="닫기">×</button></div>
   <div class="body f">
-    <div><div class="seg" id="fCat"><button type="button" data-cat="cong"><i></i>주덕회중</button><button type="button" data-cat="mine"><i></i>개인일정</button></div><p class="seghint" id="fCatHint"></p></div>
+    <div><div class="seg" id="fCat"><button type="button" data-cat="cong"><i></i>주덕회중</button><button type="button" data-cat="mine"><i></i>개인일정</button><button type="button" data-cat="vote"><i></i>투표</button></div><p class="seghint" id="fCatHint"></p></div>
     <div id="fWhoWrap"><label for="fWho">누구 일정</label><input id="fWho" maxlength="20" placeholder="이름" autocomplete="off"></div>
     <div><label for="fText">내용</label><input id="fText" maxlength="200" autocomplete="off"></div>
     <label class="chk" id="fPrivWrap"><input type="checkbox" id="fPrivate"><span><b>나만 보기</b><small>로그인한 나만 볼 수 있어요</small></span></label>
@@ -201,11 +211,11 @@ dialog.drawer{margin:0 auto 0 0;height:100dvh;max-height:100dvh;width:min(330px,
 <dialog id="qDlg"><form id="quick" novalidate autocomplete="off">
   <div class="dh"><div class="t"><h3>빠르게 추가</h3><small>글로 적으면 날짜·시간을 알아서 넣어요</small></div><button type="button" class="x" data-close aria-label="닫기">×</button></div>
   <div class="body">
-    <div class="seg" id="qCat"><button type="button" data-cat="cong"><i></i>주덕회중</button><button type="button" data-cat="mine"><i></i>개인일정</button></div>
+    <div class="seg" id="qCat"><button type="button" data-cat="cong"><i></i>주덕회중</button><button type="button" data-cat="mine"><i></i>개인일정</button><button type="button" data-cat="vote"><i></i>투표</button></div>
     <div style="margin-top:12px" id="qWhoWrap"><label class="lbl" for="qWho">누구 일정 (개인일정에만 표시)</label><input id="qWho" class="inp" maxlength="20" placeholder="이름" autocomplete="off"></div>
     <textarea id="qIn" class="inp" rows="3" style="margin-top:12px" enterkeyhint="done"></textarea>
     <div class="qprev" id="qPrev" aria-live="polite"></div>
-    <p class="qhelp">날짜 · 시간 · 내용 · (색) 순서로 적고, 여러 개는 쉼표나 줄바꿈으로 나눠요. 날짜를 빼면 오늘, 색을 빼면 분류 색이에요. 문장에 '회중'이나 '개인'을 넣으면 그 분류로 들어가요.</p>
+    <p class="qhelp">날짜 · 시간 · 내용 · (색) 순서로 적고, 여러 개는 쉼표나 줄바꿈으로 나눠요. 날짜를 빼면 오늘, 색을 빼면 분류 색이에요. 문장에 '회중', '개인', '투표'를 넣으면 그 분류로 들어가요.</p>
     <div class="row"><button type="button" class="btn" data-close>닫기</button><button class="btn pri" id="qOk" disabled>추가</button></div>
   </div>
 </form></dialog>
@@ -225,6 +235,7 @@ dialog.drawer{margin:0 auto 0 0;height:100dvh;max-height:100dvh;width:min(330px,
   <div class="msec">분류 색</div>
   <div class="crow"><b>주덕회중</b><input type="color" id="cCong" aria-label="주덕회중 색"></div>
   <div class="crow"><b>개인일정</b><input type="color" id="cMine" aria-label="개인일정 색"></div>
+  <div class="crow"><b>투표</b><input type="color" id="cVote" aria-label="투표 색"></div>
   <button class="mi" id="cReset" style="color:var(--sub);font-size:14px">기본 색으로</button>
   <div class="msec">안내</div>
   <p class="fhint" style="line-height:1.6">로그인하지 않아도 이름만 적으면 일정을 넣을 수 있어요. 그렇게 넣은 일정은 넣은 그 기기에서만 고치거나 지울 수 있어요. 로그인하면 어느 기기에서든 내 일정을 고칠 수 있고, 개인일정을 '나만 보기'로 숨길 수도 있어요.</p>
@@ -247,6 +258,6 @@ dialog.drawer{margin:0 auto 0 0;height:100dvh;max-height:100dvh;width:min(330px,
 </form></dialog>
 
 <div class="toast" id="toast"></div>
-<script type="module" src="app.js?v=2611292327"></script>
+<script type="module" src="app.js?v=2611292335"></script>
 </body>
 </html>

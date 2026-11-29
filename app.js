@@ -1,7 +1,7 @@
-import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611292327';
-import { parseQuick } from './quick.js?v=2611292327';
-import { lunar, holidayName } from './holidays.js?v=2611292327';
-import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611292327';
+import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611292335';
+import { parseQuick } from './quick.js?v=2611292335';
+import { lunar, holidayName } from './holidays.js?v=2611292335';
+import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611292335';
 
 /* ---------- 도구 ---------- */
 const $ = id => document.getElementById(id);
@@ -30,16 +30,18 @@ const myInfo = () => members.find(m => m.id === me);
 setup({ group, banner, lsGet, lsSet, getMe: () => me });
 
 // 분류: 주덕회중(모두에게 보임) / 개인일정(나만 보임)
-const CAT = { cong: '주덕회중', mine: '개인일정' };
-const DEF_COLORS = { cong: '#3b7cf6', mine: '#f08a24' };
+const CAT = { cong: '주덕회중', mine: '개인일정', vote: '투표' };
+const DEF_COLORS = { cong: '#3b7cf6', mine: '#f08a24', vote: '#9b4fd6' };
 const COLOR_KEY = 'jd-cat-colors';
 let colors = (() => { try { return { ...DEF_COLORS, ...JSON.parse(lsGet(COLOR_KEY)) }; } catch { return { ...DEF_COLORS }; } })();
-let show = { cong: true, mine: true };
-const catOf = e => (e.private || e.kind === '개인' ? 'mine' : 'cong');
+let show = { cong: true, mine: true, vote: true };
+let votesBy = new Map();
+const DEVICE_KEY = (() => { let k = lsGet('jd-device-key'); if (!k) { k = [...crypto.getRandomValues(new Uint8Array(18))].map(b => b.toString(16).padStart(2, '0')).join(''); lsSet('jd-device-key', k); } return k; })();
+const catOf = e => (e.kind === '투표' ? 'vote' : e.private || e.kind === '개인' ? 'mine' : 'cong');
 const KEYS_KEY = `jd-anon-keys-${group}`;
 let keys = (() => { try { return JSON.parse(lsGet(KEYS_KEY)) || {}; } catch { return {}; } })();
 const saveKeys = () => lsSet(KEYS_KEY, JSON.stringify(keys));
-const whoOf = e => (catOf(e) === 'cong' ? '' : e.who || members.find(m => m.id === e.owner)?.name || '');
+const whoOf = e => (catOf(e) !== 'mine' ? '' : e.who || members.find(m => m.id === e.owner)?.name || '');
 const shortName = n => (n && n.length === 3 && /^[가-힣]+$/.test(n) ? n.slice(1) : n || '');
 const canEdit = e => (me && e.owner === me) || !!keys[e.id];
 const WHO_KEY = 'jd-who';
@@ -56,6 +58,8 @@ let sel = ymd(new Date());
 const gridStart = m => addDays(m, -m.getDay());
 const rowsOf = m => { const last = new Date(m.getFullYear(), m.getMonth() + 1, 0); return Math.ceil((Math.round((last - gridStart(m)) / 864e5) + 1) / 7); };
 
+function voteCount(id) { const v = votesBy.get(id) || []; return { y: v.filter(x => x.choice === 'yes').length, n: v.filter(x => x.choice === 'no').length }; }
+const voterName = () => (me ? myInfo()?.name : lsGet(WHO_KEY)) || '';
 function rebuildIndex() {
   byDate = new Map();
   for (const e of events) {
@@ -150,7 +154,7 @@ function renderLegend() {
 $('legend').addEventListener('click', e => {
   const b = e.target.closest('[data-lg]'); if (!b) return;
   const k = b.dataset.lg; show[k] = !show[k];
-  if (!show.cong && !show.mine) show[k === 'cong' ? 'mine' : 'cong'] = true;
+  if (!Object.values(show).some(Boolean)) show[k] = true;
   renderLegend(); rebuildIndex(); renderMonths();
 });
 
@@ -162,9 +166,11 @@ function watchRange() {
   const start = ymd(gridStart(addMonths(mCur, -1))), end = ymd(addDays(gridStart(addMonths(mCur, 2)), 6));
   unWatch = store.watchWeek(start, end, d => {
     events = d.events || [];
+    votesBy = new Map();
+    for (const v of d.votes || []) { if (!votesBy.has(v.event_id)) votesBy.set(v.event_id, []); votesBy.get(v.event_id).push(v); }
     rebuildIndex();
     if (!moving) renderMonths();
-    if ($('dayDlg').open) renderDay();
+    if ($('dayDlg').open && document.activeElement?.id !== 'vWho') renderDay();
   });
 }
 
@@ -176,23 +182,49 @@ function renderDay() {
   $('dTitle').textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 ${DOW[d.getDay()]}요일`;
   $('dSub').innerHTML = [lu ? `음력 ${lu.leap ? '윤' : ''}${lu.m}.${lu.d}` : '', hn ? `<span class="h">${esc(hn)}</span>` : ''].filter(Boolean).join(' · ');
   const list = (byDate.get(dayDs) || []);
-  $('dList').innerHTML = list.length ? list.map(e => {
-    return `<li style="--c:${colorOfEv(e)}"><span class="bar"></span><div class="tx"><small>${CAT[catOf(e)]}${e.time ? ' · ' + esc(e.time) : ''}${whoOf(e) ? ' · ' + esc(whoOf(e)) : ''}${e.private ? ' · 나만 보기' : ''}</small><b>${esc(e.text)}</b></div>${canEdit(e) ? `<button class="go" data-edit="${esc(e.id)}">수정</button>` : ''}</li>`;
+  const hasVote = list.some(e => catOf(e) === 'vote');
+  const mineName = voterName();
+  const head = hasVote && !me ? `<li class="vwho"><div style="flex:1"><label class="lbl" for="vWho">투표할 이름</label><input id="vWho" class="inp" maxlength="20" placeholder="이름" value="${esc(mineName)}" autocomplete="off"></div></li>` : '';
+  $('dList').innerHTML = list.length ? head + list.map(e => {
+    const sub = `${CAT[catOf(e)]}${e.time ? ' · ' + esc(e.time) : ''}${whoOf(e) ? ' · ' + esc(whoOf(e)) : ''}${e.private ? ' · 나만 보기' : ''}`;
+    if (catOf(e) === 'vote') {
+      const vs = votesBy.get(e.id) || [], ys = vs.filter(v => v.choice === 'yes'), ns = vs.filter(v => v.choice === 'no');
+      const myc = vs.find(v => v.voter === mineName)?.choice;
+      return `<li class="vote" style="--c:${colorOfEv(e)}"><span class="bar"></span><div class="tx"><small>${sub}</small><b>${esc(e.text)}</b>
+        <div class="vbtns"><button class="yes ${myc === 'yes' ? 'on' : ''}" data-vote="${esc(e.id)}" data-ch="yes" aria-pressed="${myc === 'yes'}">참가 <span>${ys.length}</span></button><button class="no ${myc === 'no' ? 'on' : ''}" data-vote="${esc(e.id)}" data-ch="no" aria-pressed="${myc === 'no'}">불참 <span>${ns.length}</span></button></div>
+        <div class="vnames"><div class="vy"><b>참가</b> ${ys.length ? ys.map(v => esc(v.voter)).join(', ') : '아직 없음'}</div><div class="vn"><b>불참</b> ${ns.length ? ns.map(v => esc(v.voter)).join(', ') : '아직 없음'}</div></div>
+        </div>${canEdit(e) ? `<button class="go" data-edit="${esc(e.id)}">수정</button>` : ''}</li>`;
+    }
+    return `<li style="--c:${colorOfEv(e)}"><span class="bar"></span><div class="tx"><small>${sub}</small><b>${esc(e.text)}</b></div>${canEdit(e) ? `<button class="go" data-edit="${esc(e.id)}">수정</button>` : ''}</li>`;
   }).join('') : '<li class="empty">일정이 없어요</li>';
 }
+$('dList').addEventListener('input', e => { if (e.target.id === 'vWho') lsSet(WHO_KEY, e.target.value.trim()); });
+$('dList').addEventListener('click', async e => {
+  const b = e.target.closest('[data-vote]'); if (!b) return;
+  const name = me ? myInfo()?.name : ($('vWho')?.value.trim() || '');
+  if (!name) { toast('투표할 이름을 적어 주세요'); $('vWho')?.focus(); return; }
+  if (!me) lsSet(WHO_KEY, name);
+  const id = b.dataset.vote, cur = (votesBy.get(id) || []).find(v => v.voter === name)?.choice;
+  const choice = cur === b.dataset.ch ? 'cancel' : b.dataset.ch;
+  b.disabled = true;
+  try { await store.vote(id, name, choice, DEVICE_KEY); toast(choice === 'cancel' ? '투표를 취소했어요' : choice === 'yes' ? '참가로 투표했어요' : '불참으로 투표했어요'); }
+  catch (x) { failed(x); toast(x.message); }
+  finally { b.disabled = false; }
+});
 $('dList').addEventListener('click', e => { const b = e.target.closest('[data-edit]'); if (b) openEdit(b.dataset.edit); });
 $('dAdd').addEventListener('click', () => openAdd(dayDs));
 
 /* ---------- 일정 추가·수정 ---------- */
 let editId = null, fCat = 'cong', pickColor = null;
+const KIND = { cong: '회중', mine: '개인', vote: '투표' };
 const SWATCHES = ['#3b7cf6', '#1f9d6b', '#f08a24', '#e5484d', '#d23c7a', '#9b4fd6', '#d6a21f', '#2aa6b8', '#7a4b2a', '#6b7280'];
 function setCat(box, cat) {
   box.querySelectorAll('[data-cat]').forEach(b => b.classList.toggle('on', b.dataset.cat === cat));
 }
 function setFCat(cat) {
   fCat = cat; setCat($('fCat'), cat);
-  $('fWhoWrap').hidden = cat === 'cong';
-  $('fCatHint').textContent = cat === 'cong' ? '회중 모두에게 보여요 (이름 없이)' : '이름과 함께 보여요' + (me ? ' · 아래 \'나만 보기\'를 켜면 나만 볼 수 있어요' : '');
+  $('fWhoWrap').hidden = cat !== 'mine';
+  $('fCatHint').textContent = cat === 'vote' ? '날짜를 누르면 참가·불참 투표를 할 수 있어요. 누가 투표했는지 모두 볼 수 있어요' : cat === 'cong' ? '회중 모두에게 보여요 (이름 없이)' : '이름과 함께 보여요' + (me ? ' · 아래 \'나만 보기\'를 켜면 나만 볼 수 있어요' : '');
   $('fPrivWrap').hidden = !(me && cat === 'mine') || (editId && !(me && events.find(x => x.id === editId)?.owner === me));
   renderSwatches();
 }
@@ -215,7 +247,7 @@ function openAdd(ds) {
   $('evT').textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 일정 추가`;
   $('fText').value = ''; $('fTime').value = ''; $('fDate').value = ds; $('evErr').textContent = '';
   $('evDel').hidden = true; $('evOk').textContent = '저장';
-  setFCat(lsGet('jd-last-cat') === 'mine' ? 'mine' : 'cong');
+  setFCat(['mine', 'vote'].includes(lsGet('jd-last-cat')) ? lsGet('jd-last-cat') : 'cong');
   $('evDlg').querySelector('details').open = false;
   $('evDlg').showModal(); (fCat === 'mine' && !$('fWho').value ? $('fWho') : $('fText')).focus();
 }
@@ -237,7 +269,7 @@ $('evFrm').addEventListener('submit', async e => {
   if (!text) { $('evErr').textContent = '내용을 적어 주세요.'; $('fText').focus(); return; }
   if (!date) { $('evErr').textContent = '날짜를 골라 주세요.'; return; }
   const priv = !!(me && fCat === 'mine' && $('fPrivate').checked);
-  const data = { who: fCat === 'cong' ? '' : who, date, time: $('fTime').value, text, kind: fCat === 'cong' ? '회중' : '개인', color: pickColor, private: priv };
+  const data = { who: fCat === 'mine' ? who : '', date, time: $('fTime').value, text, kind: KIND[fCat], color: pickColor, private: priv };
   $('evOk').disabled = true;
   try {
     const old = editId ? events.find(x => x.id === editId) : null;
@@ -306,7 +338,7 @@ $('quick').addEventListener('submit', async e => {
   let n = 0;
   for (const q of good) {
     const cat = qCatOf(q);
-    try { await addOne({ who: cat === 'cong' ? '' : who, date: q.date, time: q.time, text: q.text.slice(0, 200), kind: cat === 'cong' ? '회중' : '개인', color: q.color, private: !!(me && q.private && cat === 'mine') }); n++; }
+    try { await addOne({ who: cat === 'mine' ? who : '', date: q.date, time: q.time, text: q.text.slice(0, 200), kind: KIND[cat], color: q.color, private: !!(me && q.private && cat === 'mine') }); n++; }
     catch (x) { failed(x); break; }
   }
   if (n) {
@@ -358,7 +390,7 @@ function renderMenu() {
   $('mWho').textContent = me ? `${myInfo()?.name || ''}님으로 로그인됨` : '로그인하지 않아도 이름만 적고 일정을 넣을 수 있어요';
   $('mLogin').textContent = me ? '내 정보 · 로그아웃' : '로그인';
   $('mGroup').textContent = group !== 'default' ? `그룹: ${group}` : '';
-  $('cCong').value = colors.cong; $('cMine').value = colors.mine;
+  $('cCong').value = colors.cong; $('cMine').value = colors.mine; $('cVote').value = colors.vote;
 }
 $('menuBtn').addEventListener('click', () => { renderMenu(); $('menuDlg').showModal(); });
 $('mLogin').addEventListener('click', () => { $('menuDlg').close(); openJoin(); });
@@ -369,6 +401,7 @@ $('mInvite').addEventListener('click', async () => {
 const setColor = (k, v) => { colors[k] = v; lsSet(COLOR_KEY, JSON.stringify(colors)); applyColors(); rebuildIndex(); renderMonths(); };
 $('cCong').addEventListener('input', e => setColor('cong', e.target.value));
 $('cMine').addEventListener('input', e => setColor('mine', e.target.value));
+$('cVote').addEventListener('input', e => setColor('vote', e.target.value));
 $('cReset').addEventListener('click', () => { colors = { ...DEF_COLORS }; lsSet(COLOR_KEY, JSON.stringify(colors)); renderMenu(); applyColors(); rebuildIndex(); renderMonths(); });
 
 // 대화상자: 바깥 누르면 닫기, 닫기 버튼

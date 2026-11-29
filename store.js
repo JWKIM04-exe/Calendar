@@ -13,6 +13,9 @@ export const ERR = {
   NO_MEMBER: '등록된 사람이 아니에요.',
   WHO_EMPTY: '누구 일정인지 이름을 적어 주세요.',
   TEXT_EMPTY: '내용을 적어 주세요.',
+  VOTE_TAKEN: '그 이름으로 다른 기기에서 이미 투표했어요. 그 기기에서 바꾸거나, 그 이름으로 로그인해서 바꿀 수 있어요.',
+  NO_VOTE: '투표를 찾을 수 없어요.',
+  BAD_CHOICE: '참가나 불참을 골라 주세요.',
 };
 export const err = code => Object.assign(new Error(ERR[code] || code), { code });
 
@@ -73,8 +76,12 @@ export async function supabaseStore(url, key) {
         sb(`cal_stays?${G}&date=gte.${start}&date=lte.${end}&select=member,date,stay`),
         sb(`cal_memos?${G}&week=gte.${start}&week=lte.${end}&select=member,week,goal,memo`),
       ]);
-      return { events: [...pub, ...priv], stays, memos };
+      const events = [...pub, ...priv];
+      const ids = events.filter(e => e.kind === '투표').map(e => e.id);
+      const votes = ids.length ? await sb(`cal_votes?${G}&event_id=in.(${ids.join(',')})&select=event_id,voter,choice&order=updated_at`) : [];
+      return { events, stays, memos, votes };
     }, cb),
+    vote: (eventId, voter, choice, key) => after(rpc('cal_vote', { p_event: eventId, p_voter: voter, p_choice: choice, p_key: key, p_token: token })),
     addEvent: e => after(rpc('cal_add_event', { p_token: token, p_date: e.date, p_time: e.time || null, p_text: e.text, p_kind: e.kind, p_color: e.color || null, p_private: !!e.private, p_who: e.who || null })),
     updateEvent: (id, p) => after(rpc('cal_update_event', { p_token: token, p_id: id, p_done: !!p.done })),
     deleteEvent: id => after(rpc('cal_delete_event', { p_token: token, p_id: id })),
@@ -133,7 +140,17 @@ export function localStore() {
       if (m.newPw) { if (m.newPw.length < 4) throw err('PW_SHORT'); x.pw = await sha(m.newPw); }
       Object.assign(x, { name: m.name, org: m.org, room: m.room, st: m.st, en: m.en }); put();
     },
+    vote: async (eventId, voter, choice, key) => {
+      const ev = d.events[eventId]; if (!ev || ev.kind !== '투표') throw err('NO_VOTE');
+      d.votes = d.votes || {};
+      const v = getMe() ? d.members[getMe()]?.name : (voter || '').trim().slice(0, 20); if (!v) throw err('WHO_EMPTY');
+      const k = `${eventId}|${v}`, old = d.votes[k];
+      if (old && !getMe() && old.key !== key) throw err('VOTE_TAKEN');
+      if (choice === 'cancel') delete d.votes[k]; else d.votes[k] = { event_id: eventId, voter: v, choice, key: old?.key || key };
+      put();
+    },
     watchWeek: (start, end, cb) => sub(() => cb({
+      votes: Object.values(d.votes || {}).filter(v => d.events[v.event_id] && d.events[v.event_id].date >= start && d.events[v.event_id].date <= end).map(({ key, ...v }) => v),
       events: vals(d.events).filter(e => e.date >= start && e.date <= end && (!e.private || e.owner === getMe())).map(({ key, ...e }) => e),
       stays: vals(d.stays).filter(s => s.date >= start && s.date <= end),
       memos: vals(d.memos).filter(m => m.week >= start && m.week <= end),

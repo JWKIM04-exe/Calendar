@@ -266,7 +266,7 @@ begin
   select name into nm from cal_members where grp = p_grp and id = m;
   insert into cal_events (grp, date, time, text, kind, owner, color, private, who)
   values (p_grp, p_date, nullif(p_time, ''), p_text, p_kind, m, case when p_color ~ '^#[0-9a-fA-F]{6}$' then p_color end,
-          coalesce(p_private, false), case when p_kind = '회중' then null else left(coalesce(nullif(trim(p_who), ''), nm), 20) end);
+          coalesce(p_private, false), case when p_kind in ('회중', '투표') then null else left(coalesce(nullif(trim(p_who), ''), nm), 20) end);
 end $$;
 
 drop function if exists cal_edit_event(text, text, uuid, text, text, text, text, boolean);
@@ -278,7 +278,7 @@ begin
   update cal_events set time = nullif(p_time, ''), text = p_text, kind = p_kind,
     color = case when p_color ~ '^#[0-9a-fA-F]{6}$' then p_color end,
     private = coalesce(p_private, private),
-    who = case when p_kind = '회중' then null else coalesce(left(nullif(trim(p_who), ''), 20), who) end
+    who = case when p_kind in ('회중', '투표') then null else coalesce(left(nullif(trim(p_who), ''), 20), who) end
   where id = p_id and grp = p_grp and owner = m;
   if not found then raise exception 'NOT_OWNER'; end if;
 end $$;
@@ -289,11 +289,11 @@ returns json language plpgsql security definer set search_path = public, extensi
 declare t text := encode(extensions.gen_random_bytes(18), 'hex'); new_id uuid;
 begin
   -- 주덕회중 일정은 이름 없이, 개인일정은 이름 필수
-  if p_kind <> '회중' and coalesce(trim(p_who), '') = '' then raise exception 'WHO_EMPTY'; end if;
+  if p_kind not in ('회중', '투표') and coalesce(trim(p_who), '') = '' then raise exception 'WHO_EMPTY'; end if;
   if coalesce(trim(p_text), '') = '' then raise exception 'TEXT_EMPTY'; end if;
   insert into cal_events (grp, date, time, text, kind, owner, color, private, who, anon_token_hash)
   values (p_grp, p_date, nullif(p_time, ''), left(p_text, 200), p_kind, '', case when p_color ~ '^#[0-9a-fA-F]{6}$' then p_color end,
-          false, case when p_kind = '회중' then null else left(trim(p_who), 20) end, cal_hash(t))
+          false, case when p_kind in ('회중', '투표') then null else left(trim(p_who), 20) end, cal_hash(t))
   returning id into new_id;
   return json_build_object('id', new_id, 'token', t);
 end $$;
@@ -301,8 +301,8 @@ end $$;
 create or replace function cal_edit_event_anon(p_grp text, p_id uuid, p_key text, p_who text, p_date date, p_time text, p_text text, p_kind text, p_color text)
 returns void language plpgsql security definer set search_path = public, extensions as $$
 begin
-  if p_kind <> '회중' and coalesce(trim(p_who), '') = '' then raise exception 'WHO_EMPTY'; end if;
-  update cal_events set who = case when p_kind = '회중' then null else left(trim(p_who), 20) end, date = p_date, time = nullif(p_time, ''),
+  if p_kind not in ('회중', '투표') and coalesce(trim(p_who), '') = '' then raise exception 'WHO_EMPTY'; end if;
+  update cal_events set who = case when p_kind in ('회중', '투표') then null else left(trim(p_who), 20) end, date = p_date, time = nullif(p_time, ''),
     text = left(p_text, 200), kind = p_kind, color = case when p_color ~ '^#[0-9a-fA-F]{6}$' then p_color end
   where id = p_id and grp = p_grp and anon_token_hash is not null and anon_token_hash = cal_hash(coalesce(p_key, ''));
   if not found then raise exception 'NOT_OWNER'; end if;
@@ -320,5 +320,47 @@ grant execute on function cal_edit_event(text, text, uuid, text, text, text, tex
 grant execute on function cal_add_event_anon(text, text, date, text, text, text, text) to anon, authenticated;
 grant execute on function cal_edit_event_anon(text, uuid, text, text, date, text, text, text, text) to anon, authenticated;
 grant execute on function cal_delete_event_anon(text, uuid, text) to anon, authenticated;
+
+-- ===================== 투표 (참가 / 불참) =====================
+create table if not exists cal_votes (
+  event_id uuid not null references cal_events(id) on delete cascade,
+  grp text not null,
+  voter text not null check (char_length(voter) between 1 and 20),
+  choice text not null check (choice in ('yes', 'no')),
+  member text,
+  key_hash text,
+  updated_at timestamptz not null default now(),
+  primary key (event_id, voter)
+);
+alter table cal_votes enable row level security;
+drop policy if exists "cal read" on cal_votes;
+create policy "cal read" on cal_votes for select to anon, authenticated using (true);
+revoke all on cal_votes from anon, authenticated;
+grant select (event_id, grp, voter, choice, updated_at) on cal_votes to anon, authenticated;  -- 열쇠는 안 보임
+
+-- 투표하기: 로그인했으면 내 이름으로, 아니면 이름 + 이 기기의 열쇠로.
+-- 같은 이름의 투표는 그 기기(열쇠)나 그 이름으로 로그인한 사람만 바꿀 수 있음. p_choice = 'cancel' 이면 취소
+create or replace function cal_vote(p_grp text, p_event uuid, p_voter text, p_choice text, p_key text, p_token text default null)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+declare m text; v text; r cal_votes%rowtype;
+begin
+  if not exists (select 1 from cal_events where id = p_event and grp = p_grp and kind = '투표') then raise exception 'NO_VOTE'; end if;
+  if coalesce(p_token, '') <> '' then
+    select member into m from cal_sessions where token_hash = cal_hash(p_token) and grp = p_grp;
+  end if;
+  if m is not null then select name into v from cal_members where grp = p_grp and id = m;
+  else v := left(trim(coalesce(p_voter, '')), 20); end if;
+  if coalesce(v, '') = '' then raise exception 'WHO_EMPTY'; end if;
+  if m is null and coalesce(p_key, '') = '' then raise exception 'NOT_OWNER'; end if;
+  select * into r from cal_votes where event_id = p_event and voter = v;
+  if found and m is null and (r.key_hash is null or r.key_hash <> cal_hash(p_key)) then raise exception 'VOTE_TAKEN'; end if;
+  if p_choice = 'cancel' then delete from cal_votes where event_id = p_event and voter = v; return; end if;
+  if p_choice not in ('yes', 'no') then raise exception 'BAD_CHOICE'; end if;
+  insert into cal_votes (event_id, grp, voter, choice, member, key_hash, updated_at)
+  values (p_event, p_grp, v, p_choice, m, case when coalesce(p_key, '') <> '' then cal_hash(p_key) end, now())
+  on conflict (event_id, voter) do update set choice = excluded.choice, updated_at = now(),
+    member = coalesce(excluded.member, cal_votes.member), key_hash = coalesce(cal_votes.key_hash, excluded.key_hash);
+end $$;
+grant execute on function cal_vote(text, uuid, text, text, text, text) to anon, authenticated;
 
 notify pgrst, 'reload schema';
