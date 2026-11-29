@@ -1,7 +1,7 @@
-import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300056';
-import { parseQuick } from './quick.js?v=2611300056';
-import { lunar, holidayName } from './holidays.js?v=2611300056';
-import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611300056';
+import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300101';
+import { parseQuick } from './quick.js?v=2611300101';
+import { lunar, holidayName } from './holidays.js?v=2611300101';
+import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611300101';
 
 /* ---------- 도구 ---------- */
 const $ = id => document.getElementById(id);
@@ -114,25 +114,57 @@ function barHtml(e, ds, wd) {
 function monthHtml(m) {
   const s = gridStart(m), rows = rowsOf(m), today = ymd(new Date());
   const max = rows >= 6 ? 3 : 4;
-  let h = '';
-  for (let k = 0; k < rows * 7; k++) {
-    const d = addDays(s, k), ds = ymd(d), wd = d.getDay(), out = d.getMonth() !== m.getMonth();
-    const hn = holidayName(d);
-    const lu = (wd === 0 || (d.getDate() === 1 && !out)) ? lunar(d) : null;
-    const evs = byDate.get(ds) || [];
-    const cls = ['c', 's' + wd, out ? 'out' : '', hn ? 'hol' : '', ds === today ? 'today' : '', ds === sel && !out ? 'sel' : ''].filter(Boolean).join(' ');
-    h += `<div class="${cls}" data-d="${ds}" role="button" tabindex="-1" aria-label="${d.getMonth() + 1}월 ${d.getDate()}일 ${DOW[wd]}요일${hn ? ' ' + esc(hn) : ''}, 일정 ${evs.length}개">`
-      + `<span class="n">${d.getDate()}</span>`
-      + `<span class="lu">${lu ? (lu.leap ? '윤' : '') + lu.m + '.' + lu.d : '&nbsp;'}</span>`
-      + (hn ? `<span class="hn">${esc(hn)}</span>` : '')
-      + `<span class="evs">${evs.slice(0, max).map(e => barHtml(e, ds, wd)).join('')}${evs.length > max ? `<em>+${evs.length - max}</em>` : ''}</span></div>`;
+  let h = '', bars = '';
+  for (let r = 0; r < rows; r++) {
+    const rowStart = ymd(addDays(s, r * 7)), rowEnd = ymd(addDays(s, r * 7 + 6));
+    // 이 주에 걸친 여러 날 일정: 줄(lane)을 정해서 한 막대로 그림
+    const multi = [...new Set(events.filter(e => isMulti(e) && show[catOf(e)] && e.date <= rowEnd && endOf(e) >= rowStart))]
+      .sort((a, b) => a.date.localeCompare(b.date) || endOf(b).localeCompare(endOf(a)) || a.id.localeCompare(b.id));
+    const laneOf = new Map(), used = [];   // used[lane] = 그 줄에서 차지한 요일들
+    for (const e of multi) {
+      const c1 = Math.max(0, Math.round((parse(e.date) - parse(rowStart)) / 864e5)), c2 = Math.min(6, Math.round((parse(endOf(e)) - parse(rowStart)) / 864e5));
+      let lane = 0;
+      while (used[lane] && used[lane].some(c => c >= c1 && c <= c2)) lane++;
+      (used[lane] ||= []).push(...Array.from({ length: c2 - c1 + 1 }, (_, i) => c1 + i));
+      laneOf.set(e.id, { lane, c1, c2 });
+      if (lane < max) {
+        const outAll = [c1, c2].every(c => addDays(s, r * 7 + c).getMonth() !== m.getMonth());
+        const label = (whoOf(e) ? `<b>${esc(shortName(whoOf(e)))}</b>` : '') + esc(e.text);
+        bars += `<div class="mbar${e.date >= rowStart ? ' s' : ''}${endOf(e) <= rowEnd ? ' e' : ''}${outAll ? ' out' : ''}" style="grid-row:${r + 1};grid-column:${c1 + 1} / ${c2 + 2};--lane:${lane};--c:${colorOfEv(e)}" aria-hidden="true">${label}</div>`;
+      }
+    }
+    for (let c = 0; c < 7; c++) {
+      const d = addDays(s, r * 7 + c), ds = ymd(d), wd = d.getDay(), out = d.getMonth() !== m.getMonth();
+      const hn = holidayName(d);
+      const lu = (wd === 0 || (d.getDate() === 1 && !out)) ? lunar(d) : null;
+      const all = byDate.get(ds) || [];
+      // 이 날을 지나는 막대 줄 수만큼 자리를 비워 두고, 하루짜리 일정을 그 아래에
+      const lanesHere = multi.filter(e => { const L = laneOf.get(e.id); return L.c1 <= c && c <= L.c2; }).map(e => laneOf.get(e.id).lane);
+      const reserve = Math.min(max, lanesHere.length ? Math.max(...lanesHere) + 1 : 0);
+      const singles = all.filter(e => !isMulti(e));
+      const hiddenMulti = lanesHere.filter(l => l >= max).length;
+      const room = Math.max(0, max - reserve);
+      const more = Math.max(0, singles.length - room) + hiddenMulti;
+      const cls = ['c', 's' + wd, out ? 'out' : '', hn ? 'hol' : '', ds === today ? 'today' : '', ds === sel && !out ? 'sel' : ''].filter(Boolean).join(' ');
+      h += `<div class="${cls}" data-d="${ds}" style="grid-row:${r + 1};grid-column:${c + 1}" role="button" tabindex="-1" aria-label="${d.getMonth() + 1}월 ${d.getDate()}일 ${DOW[wd]}요일${hn ? ' ' + esc(hn) : ''}, 일정 ${all.length}개">`
+        + `<span class="n">${d.getDate()}</span>`
+        + (hn ? `<span class="lu hn">${esc(hn)}</span>` : `<span class="lu">${lu ? (lu.leap ? '윤' : '') + lu.m + '.' + lu.d : '&nbsp;'}</span>`)
+        + `<span class="evs">${'<i class="ph">&nbsp;</i>'.repeat(reserve)}${singles.slice(0, room).map(e => barHtml(e, ds, wd)).join('')}${more ? `<em>+${more}</em>` : ''}</span></div>`;
+    }
   }
-  return { h, rows };
+  return { h: h + bars, rows };
 }
 
 const pager = $('pager'), panels = [...pager.children];
+function measureBars(panel) {
+  const evs = panel.querySelector('.c .evs'); if (!evs) return;
+  const probe = document.createElement('i'); probe.className = 'ph'; probe.innerHTML = '&nbsp;'; evs.prepend(probe);
+  panel.style.setProperty('--evtop', evs.offsetTop + 'px');
+  panel.style.setProperty('--bh', probe.getBoundingClientRect().height + 'px');
+  probe.remove();
+}
 function renderMonths() {
-  [-1, 0, 1].forEach((o, i) => { const { h, rows } = monthHtml(addMonths(mCur, o)); panels[i].innerHTML = h; panels[i].style.setProperty('--rows', rows); });
+  [-1, 0, 1].forEach((o, i) => { const { h, rows } = monthHtml(addMonths(mCur, o)); panels[i].innerHTML = h; panels[i].style.setProperty('--rows', rows); measureBars(panels[i]); });
   $('ym').textContent = `${mCur.getFullYear()}년 ${mCur.getMonth() + 1}월`;
   updatePill();
 }
@@ -167,7 +199,7 @@ function settle() {
 }
 pager.addEventListener('scroll', () => { moving = true; clearTimeout(settleT); settleT = setTimeout(settle, 140); }, { passive: true });
 if ('onscrollend' in window) pager.addEventListener('scrollend', () => { clearTimeout(settleT); settle(); });
-addEventListener('resize', () => center());
+addEventListener('resize', () => { center(); panels.forEach(measureBars); });
 
 function goMonth(delta) { pager.scrollTo({ left: pager.clientWidth * (1 + delta), behavior: 'smooth' }); }
 function jumpTo(ds) {
