@@ -158,7 +158,7 @@ export function localStore() {
     addEvent: async e => { d.events[uid()] = { ...e, owner: getMe(), done: false, who: e.who || d.members[getMe()]?.name }; put(); },
     updateEvent: async (id, p) => { Object.assign(d.events[id], p); put(); },
     deleteEvent: async id => { delete d.events[id]; put(); },
-    addEventAnon: async e => { if (e.kind !== '회중' && !(e.who || '').trim()) throw err('WHO_EMPTY'); const id = uid(), token = uid(); d.events[id] = { ...e, owner: '', private: false, done: false, key: token }; put(); return { id, token }; },
+    addEventAnon: async e => { if (!['회중', '투표'].includes(e.kind) && !(e.who || '').trim()) throw err('WHO_EMPTY'); const id = uid(), token = uid(); d.events[id] = { ...e, owner: '', private: false, done: false, key: token }; put(); return { id, token }; },
     editEventAnon: async (id, key, e) => { const x = d.events[id]; if (!x || !x.key || x.key !== key) throw err('NOT_OWNER'); Object.assign(x, { who: e.who, date: e.date, time: e.time, text: e.text, kind: e.kind, color: e.color || null }); put(); },
     deleteEventAnon: async (id, key) => { const x = d.events[id]; if (!x || !x.key || x.key !== key) throw err('NOT_OWNER'); delete d.events[id]; put(); },
     editEvent: async (id, e) => { const x = d.events[id]; if (!x || x.owner !== getMe()) throw err('NOT_OWNER'); Object.assign(x, { time: e.time, text: e.text, kind: e.kind, color: e.color || null, private: !!e.private, who: e.who || x.who }); put(); },

@@ -1,7 +1,7 @@
-import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611292338';
-import { parseQuick } from './quick.js?v=2611292338';
-import { lunar, holidayName } from './holidays.js?v=2611292338';
-import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611292338';
+import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611292348';
+import { parseQuick } from './quick.js?v=2611292348';
+import { lunar, holidayName } from './holidays.js?v=2611292348';
+import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611292348';
 
 /* ---------- 도구 ---------- */
 const $ = id => document.getElementById(id);
@@ -310,7 +310,7 @@ $('evDel').addEventListener('click', async () => {
 function failed(x, where) {
   if (x.code === 'SESSION_INVALID') { setSession(null); openJoin(); }
   // 회중·투표 일정인데 서버가 이름을 요구하면 = 서버 설정(supabase.sql)이 옛날 것
-  if (x.code === 'WHO_EMPTY' && (where === $('evErr') ? fCat !== 'mine' : true))
+  if (store?.mode === 'supabase' && x.code === 'WHO_EMPTY' && (where === $('evErr') ? fCat !== 'mine' : true))
     x = new Error('서버 설정이 최신이 아니에요. Supabase SQL Editor에서 supabase.sql 전체를 다시 실행해 주세요.');
   if (where) where.textContent = x.message; else banner(x.message, true);
 }
@@ -342,7 +342,7 @@ $('quick').addEventListener('submit', async e => {
   for (const q of good) {
     const cat = qCatOf(q);
     try { await addOne({ who: cat === 'mine' ? who : '', date: q.date, time: q.time, text: q.text.slice(0, 200), kind: KIND[cat], color: q.color, private: !!(me && q.private && cat === 'mine') }); n++; }
-    catch (x) { failed(x); toast(x.code === 'WHO_EMPTY' && qCatOf(q) !== 'mine' ? '서버 설정이 최신이 아니에요. supabase.sql을 다시 실행해 주세요.' : x.message); break; }
+    catch (x) { failed(x); toast(store?.mode === 'supabase' && x.code === 'WHO_EMPTY' && qCatOf(q) !== 'mine' ? '서버 설정이 최신이 아니에요. supabase.sql을 다시 실행해 주세요.' : x.message); break; }
   }
   if (n) {
     toast(n === 1 ? `${qLabel(good[0].date)}에 추가했어요` : `${n}개 추가했어요`);
