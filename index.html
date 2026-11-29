@@ -204,6 +204,11 @@ dialog.drawer{margin:0 auto 0 0;height:100dvh;max-height:100dvh;width:min(330px,
 .mi{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:0 6px;border-bottom:1px solid var(--line);font-size:16px;text-align:left}
 .mi:last-child{border-bottom:0}
 .mi.grp{min-height:46px;font-size:15px}.mi.grp.on{font-weight:700}.mi.grp small{color:var(--sub);font-weight:400}
+.invite{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.icode{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 6px}
+.icode b{flex:1 1 100%;font-size:20px;font-weight:800;letter-spacing:.02em;padding:10px 12px;border-radius:12px;background:var(--field);text-align:center;word-break:break-all}
+.icode .btn{flex:1;height:44px;font-size:15px}
+.ijoin{display:flex;gap:8px}.ijoin .inp{flex:1;min-height:46px}.ijoin .btn{height:46px;flex:none}
 .msec{margin:22px 0 6px;font-size:13px;color:var(--sub);font-weight:700}
 .crow{display:flex;align-items:center;gap:12px;padding:10px 6px;border-bottom:1px solid var(--line)}
 .crow b{flex:1;font-weight:600}
@@ -312,10 +317,18 @@ dialog.drawer{margin:0 auto 0 0;height:100dvh;max-height:100dvh;width:min(330px,
     <p class="fhint" id="jHint"></p>
     <p class="ferr" id="jErr" role="alert"></p>
     <div class="row"><button type="button" class="btn danger grow" id="logout" hidden>로그아웃</button><button type="button" class="btn" id="joinCancel">닫기</button><button class="btn pri" type="submit" id="joinOk">로그인</button></div>
+    <div class="invite">
+      <div class="lbl">이 달력의 초대 코드</div>
+      <div class="icode"><b id="iCode">default</b><button type="button" class="btn" id="iCopy">초대 코드 복사</button><button type="button" class="btn" id="iShare">공유</button></div>
+      <p class="fhint">이 코드를 받은 사람은 아래 칸에 넣으면 같은 달력으로 들어와요.</p>
+      <label class="lbl" for="iIn" style="margin-top:12px">초대 코드로 들어가기</label>
+      <div class="ijoin"><input id="iIn" class="inp" maxlength="200" placeholder="받은 초대 코드나 링크" autocomplete="off" enterkeyhint="go"><button type="button" class="btn pri" id="iGo">들어가기</button></div>
+      <p class="ferr" id="iErr"></p>
+    </div>
   </div>
 </form></dialog>
 
 <div class="toast" id="toast"></div>
-<script type="module" src="app.js?v=2611300106"></script>
+<script type="module" src="app.js?v=2611300109"></script>
 </body>
 </html>

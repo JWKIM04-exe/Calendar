@@ -1,7 +1,7 @@
-import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300106';
-import { parseQuick } from './quick.js?v=2611300106';
-import { lunar, holidayName } from './holidays.js?v=2611300106';
-import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611300106';
+import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300109';
+import { parseQuick } from './quick.js?v=2611300109';
+import { lunar, holidayName } from './holidays.js?v=2611300109';
+import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611300109';
 
 /* ---------- 도구 ---------- */
 const $ = id => document.getElementById(id);
@@ -644,6 +644,7 @@ function openJoin() {
     $('jName').value = '';
     joinShow($('pick').value === '__new' ? 'new' : 'login');
   }
+  renderInvite(); $('iIn').value = '';
   if (!$('joinDlg').open) $('joinDlg').showModal();
   if (joinMode === 'login') fillSaved();
 }
@@ -693,6 +694,34 @@ $('joinFrm').addEventListener('submit', async e => {
     say(x.message);
   } finally { $('joinOk').disabled = false; }
 });
+/* ---------- 초대 코드 ---------- */
+const codeOf = g => (g === 'default' ? '기본' : g);
+const inviteUrl = () => `${location.origin}${location.pathname}?g=${encodeURIComponent(group)}`;
+function renderInvite() { $('iCode').textContent = codeOf(group); $('iErr').textContent = ''; }
+$('iCopy').addEventListener('click', async () => {
+  const text = codeOf(group);
+  try { await navigator.clipboard.writeText(text); toast('초대 코드를 복사했어요'); }
+  catch { prompt('이 초대 코드를 복사하세요', text); }
+});
+$('iShare').addEventListener('click', async () => {
+  const text = `주덕회중계획표 초대 코드: ${codeOf(group)}\n아래 링크를 누르거나, 앱의 로그인 창 '초대 코드로 들어가기'에 코드를 넣으세요.`;
+  try {
+    if (navigator.share) { await navigator.share({ title: '주덕회중계획표 초대', text, url: inviteUrl() }); return; }
+    await navigator.clipboard.writeText(text + '\n' + inviteUrl()); toast('초대 코드와 링크를 복사했어요');
+  } catch (x) { if (x?.name !== 'AbortError') prompt('이 내용을 공유하세요', text + '\n' + inviteUrl()); }
+});
+function joinByCode() {
+  let v = $('iIn').value.trim();
+  try { if (/^https?:/.test(v)) v = new URL(v).searchParams.get('g') || ''; } catch {}
+  if (v === '기본') v = 'default';
+  const g = cleanG(v);
+  if (!g) { $('iErr').textContent = '초대 코드를 넣어 주세요. (한글·영문·숫자·-·_ 만 돼요)'; $('iIn').focus(); return; }
+  if (g === group) { $('iErr').textContent = '지금 보고 있는 달력이에요.'; return; }
+  location.href = `${location.pathname}?g=${encodeURIComponent(g)}`;
+}
+$('iGo').addEventListener('click', joinByCode);
+$('iIn').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); joinByCode(); } });
+
 $('logout').addEventListener('click', async () => { await store.logout(); setSession(null); $('joinDlg').close(); toast('로그아웃했어요'); });
 $('joinCancel').addEventListener('click', () => $('joinDlg').close());
 $('joinX').addEventListener('click', () => $('joinDlg').close());
