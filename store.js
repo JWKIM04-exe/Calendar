@@ -11,6 +11,8 @@ export const ERR = {
   NAME_EMPTY: '이름을 입력해 주세요.',
   NOT_OWNER: '본인 일정만 고칠 수 있어요.',
   NO_MEMBER: '등록된 사람이 아니에요.',
+  WHO_EMPTY: '누구 일정인지 이름을 적어 주세요.',
+  TEXT_EMPTY: '내용을 적어 주세요.',
 };
 export const err = code => Object.assign(new Error(ERR[code] || code), { code });
 
@@ -34,7 +36,7 @@ export async function supabaseStore(url, key) {
   const rpc = (fn, args) => sb('rpc/' + fn, { method: 'POST', body: JSON.stringify({ p_grp: group, ...args }) });
   // 내 '나만 보기' 일정 (로그인했을 때만, 서버가 본인 확인 후 내줌)
   const myPrivate = (start, end) => token
-    ? rpc('cal_my_private', { p_token: token, p_start: start, p_end: end }).then(r => (r || []).map(({ grp, created_at, ...e }) => e)).catch(() => [])
+    ? rpc('cal_my_private', { p_token: token, p_start: start, p_end: end }).then(r => (r || []).map(({ grp, created_at, anon_token_hash, ...e }) => e)).catch(() => [])
     : Promise.resolve([]);
   // 주기적으로 새로고침 (10초) + 창으로 돌아올 때 + 내가 저장한 직후
   const watchers = new Set();
@@ -66,22 +68,25 @@ export async function supabaseStore(url, key) {
     saveMember: m => after(rpc('cal_save_member', { p_token: token, p_name: m.name, p_org: m.org, p_room: m.room, p_st: m.st || null, p_en: m.en || null, p_new_pw: m.newPw || null })),
     watchWeek: (start, end, cb) => watch(async () => {
       const [pub, priv, stays, memos] = await Promise.all([
-        sb(`cal_events?${G}&date=gte.${start}&date=lte.${end}&select=id,date,time,text,kind,owner,done,color,private&order=created_at`),
+        sb(`cal_events?${G}&date=gte.${start}&date=lte.${end}&select=id,date,time,text,kind,owner,done,color,private,who&order=created_at`),
         myPrivate(start, end),
         sb(`cal_stays?${G}&date=gte.${start}&date=lte.${end}&select=member,date,stay`),
         sb(`cal_memos?${G}&week=gte.${start}&week=lte.${end}&select=member,week,goal,memo`),
       ]);
       return { events: [...pub, ...priv], stays, memos };
     }, cb),
-    addEvent: e => after(rpc('cal_add_event', { p_token: token, p_date: e.date, p_time: e.time || null, p_text: e.text, p_kind: e.kind, p_color: e.color || null, p_private: !!e.private })),
+    addEvent: e => after(rpc('cal_add_event', { p_token: token, p_date: e.date, p_time: e.time || null, p_text: e.text, p_kind: e.kind, p_color: e.color || null, p_private: !!e.private, p_who: e.who || null })),
     updateEvent: (id, p) => after(rpc('cal_update_event', { p_token: token, p_id: id, p_done: !!p.done })),
     deleteEvent: id => after(rpc('cal_delete_event', { p_token: token, p_id: id })),
-    editEvent: (id, e) => after(rpc('cal_edit_event', { p_token: token, p_id: id, p_time: e.time || null, p_text: e.text, p_kind: e.kind, p_color: e.color || null, p_private: !!e.private })),
+    addEventAnon: e => after(rpc('cal_add_event_anon', { p_who: e.who, p_date: e.date, p_time: e.time || null, p_text: e.text, p_kind: e.kind, p_color: e.color || null })),
+    editEventAnon: (id, key, e) => after(rpc('cal_edit_event_anon', { p_id: id, p_key: key, p_who: e.who, p_date: e.date, p_time: e.time || null, p_text: e.text, p_kind: e.kind, p_color: e.color || null })),
+    deleteEventAnon: (id, key) => after(rpc('cal_delete_event_anon', { p_id: id, p_key: key })),
+    editEvent: (id, e) => after(rpc('cal_edit_event', { p_token: token, p_id: id, p_time: e.time || null, p_text: e.text, p_kind: e.kind, p_color: e.color || null, p_private: !!e.private, p_who: e.who || null })),
     setStay: (member, date, stay) => after(rpc('cal_set_stay', { p_token: token, p_date: date, p_stay: stay })),
     setMemo: (member, week, data) => after(rpc('cal_set_memo', { p_token: token, p_week: week, p_goal: data.goal, p_memo: data.memo })),
     loadRange: async (start, end) => {
       const [pub, priv, stays] = await Promise.all([
-        sb(`cal_events?${G}&date=gte.${start}&date=lte.${end}&select=id,date,time,text,kind,owner,done,color,private&order=created_at`),
+        sb(`cal_events?${G}&date=gte.${start}&date=lte.${end}&select=id,date,time,text,kind,owner,done,color,private,who&order=created_at`),
         myPrivate(start, end),
         sb(`cal_stays?${G}&date=gte.${start}&date=lte.${end}&select=member,date,stay`),
       ]);
@@ -129,18 +134,21 @@ export function localStore() {
       Object.assign(x, { name: m.name, org: m.org, room: m.room, st: m.st, en: m.en }); put();
     },
     watchWeek: (start, end, cb) => sub(() => cb({
-      events: vals(d.events).filter(e => e.date >= start && e.date <= end && (!e.private || e.owner === getMe())),
+      events: vals(d.events).filter(e => e.date >= start && e.date <= end && (!e.private || e.owner === getMe())).map(({ key, ...e }) => e),
       stays: vals(d.stays).filter(s => s.date >= start && s.date <= end),
       memos: vals(d.memos).filter(m => m.week >= start && m.week <= end),
     })),
-    addEvent: async e => { d.events[uid()] = { ...e, owner: getMe(), done: false }; put(); },
+    addEvent: async e => { d.events[uid()] = { ...e, owner: getMe(), done: false, who: e.who || d.members[getMe()]?.name }; put(); },
     updateEvent: async (id, p) => { Object.assign(d.events[id], p); put(); },
     deleteEvent: async id => { delete d.events[id]; put(); },
-    editEvent: async (id, e) => { const x = d.events[id]; if (!x || x.owner !== getMe()) throw err('NOT_OWNER'); Object.assign(x, { time: e.time, text: e.text, kind: e.kind, color: e.color || null, private: !!e.private }); put(); },
+    addEventAnon: async e => { if (!(e.who || '').trim()) throw err('WHO_EMPTY'); const id = uid(), token = uid(); d.events[id] = { ...e, owner: '', private: false, done: false, key: token }; put(); return { id, token }; },
+    editEventAnon: async (id, key, e) => { const x = d.events[id]; if (!x || !x.key || x.key !== key) throw err('NOT_OWNER'); Object.assign(x, { who: e.who, date: e.date, time: e.time, text: e.text, kind: e.kind, color: e.color || null }); put(); },
+    deleteEventAnon: async (id, key) => { const x = d.events[id]; if (!x || !x.key || x.key !== key) throw err('NOT_OWNER'); delete d.events[id]; put(); },
+    editEvent: async (id, e) => { const x = d.events[id]; if (!x || x.owner !== getMe()) throw err('NOT_OWNER'); Object.assign(x, { time: e.time, text: e.text, kind: e.kind, color: e.color || null, private: !!e.private, who: e.who || x.who }); put(); },
     setStay: async (member, date, stay) => { d.stays[`${member}_${date}`] = { member, date, stay }; put(); },
     setMemo: async (member, week, data) => { const k = `${member}_${week}`; d.memos[k] = { ...d.memos[k], member, week, ...data }; put(); },
     loadRange: async (start, end) => ({
-      events: vals(d.events).filter(e => e.date >= start && e.date <= end && (!e.private || e.owner === getMe())),
+      events: vals(d.events).filter(e => e.date >= start && e.date <= end && (!e.private || e.owner === getMe())).map(({ key, ...e }) => e),
       stays: vals(d.stays).filter(x => x.date >= start && x.date <= end),
     }),
   };

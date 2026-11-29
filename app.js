@@ -1,7 +1,7 @@
-import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611292313';
-import { parseQuick } from './quick.js?v=2611292313';
-import { lunar, holidayName } from './holidays.js?v=2611292313';
-import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611292313';
+import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611292322';
+import { parseQuick } from './quick.js?v=2611292322';
+import { lunar, holidayName } from './holidays.js?v=2611292322';
+import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611292322';
 
 /* ---------- 도구 ---------- */
 const $ = id => document.getElementById(id);
@@ -35,7 +35,15 @@ const DEF_COLORS = { cong: '#3b7cf6', mine: '#f08a24' };
 const COLOR_KEY = 'jd-cat-colors';
 let colors = (() => { try { return { ...DEF_COLORS, ...JSON.parse(lsGet(COLOR_KEY)) }; } catch { return { ...DEF_COLORS }; } })();
 let show = { cong: true, mine: true };
-const catOf = e => (e.private ? 'mine' : 'cong');
+const catOf = e => (e.private || e.kind === '개인' ? 'mine' : 'cong');
+const KEYS_KEY = `jd-anon-keys-${group}`;
+let keys = (() => { try { return JSON.parse(lsGet(KEYS_KEY)) || {}; } catch { return {}; } })();
+const saveKeys = () => lsSet(KEYS_KEY, JSON.stringify(keys));
+const whoOf = e => e.who || members.find(m => m.id === e.owner)?.name || '';
+const shortName = n => (n && n.length === 3 && /^[가-힣]+$/.test(n) ? n.slice(1) : n || '');
+const canEdit = e => (me && e.owner === me) || !!keys[e.id];
+const WHO_KEY = 'jd-who';
+const defaultWho = () => (me ? myInfo()?.name : '') || lsGet(WHO_KEY) || '';
 const colorOfEv = e => e.color || colors[catOf(e)];
 function applyColors() {
   document.querySelectorAll('[data-cat]').forEach(b => b.style.setProperty('--c', colors[b.dataset.cat]));
@@ -72,7 +80,7 @@ function monthHtml(m) {
       + `<span class="n">${d.getDate()}</span>`
       + (lu ? `<span class="lu">${lu.leap ? '윤' : ''}${lu.m}.${lu.d}</span>` : '')
       + (hn ? `<span class="hn">${esc(hn)}</span>` : '')
-      + `<span class="evs">${evs.slice(0, max).map(e => `<i style="--c:${colorOfEv(e)}">${esc(e.text)}</i>`).join('')}${evs.length > max ? `<em>+${evs.length - max}</em>` : ''}</span></div>`;
+      + `<span class="evs">${evs.slice(0, max).map(e => `<i style="--c:${colorOfEv(e)}">${whoOf(e) ? `<b>${esc(shortName(whoOf(e)))}</b>` : ''}${esc(e.text)}</i>`).join('')}${evs.length > max ? `<em>+${evs.length - max}</em>` : ''}</span></div>`;
   }
   return { h, rows };
 }
@@ -93,7 +101,7 @@ function setSel(ds) {
 }
 function updatePill() {
   const d = parse(sel);
-  $('addTxt').textContent = me ? `${d.getMonth() + 1}월 ${d.getDate()}일에 추가` : '로그인하고 일정 추가';
+  $('addTxt').textContent = `${d.getMonth() + 1}월 ${d.getDate()}일에 추가`;
 }
 
 // 옆으로 밀어서 달 넘기기: 가운데 칸으로 돌아오면서 달을 바꿈
@@ -169,10 +177,8 @@ function renderDay() {
   $('dSub').innerHTML = [lu ? `음력 ${lu.leap ? '윤' : ''}${lu.m}.${lu.d}` : '', hn ? `<span class="h">${esc(hn)}</span>` : ''].filter(Boolean).join(' · ');
   const list = (byDate.get(dayDs) || []);
   $('dList').innerHTML = list.length ? list.map(e => {
-    const mine = e.owner === me;
-    return `<li style="--c:${colorOfEv(e)}"><span class="bar"></span><div class="tx"><small>${CAT[catOf(e)]}${e.time ? ' · ' + esc(e.time) : ''}</small><b>${esc(e.text)}</b></div>${mine ? `<button class="go" data-edit="${esc(e.id)}">수정</button>` : ''}</li>`;
+    return `<li style="--c:${colorOfEv(e)}"><span class="bar"></span><div class="tx"><small>${CAT[catOf(e)]}${e.time ? ' · ' + esc(e.time) : ''}${whoOf(e) ? ' · ' + esc(whoOf(e)) : ''}${e.private ? ' · 나만 보기' : ''}</small><b>${esc(e.text)}</b></div>${canEdit(e) ? `<button class="go" data-edit="${esc(e.id)}">수정</button>` : ''}</li>`;
   }).join('') : '<li class="empty">일정이 없어요</li>';
-  $('dAdd').hidden = !me;
 }
 $('dList').addEventListener('click', e => { const b = e.target.closest('[data-edit]'); if (b) openEdit(b.dataset.edit); });
 $('dAdd').addEventListener('click', () => openAdd(dayDs));
@@ -185,7 +191,8 @@ function setCat(box, cat) {
 }
 function setFCat(cat) {
   fCat = cat; setCat($('fCat'), cat);
-  $('fCatHint').textContent = cat === 'cong' ? '회중 모두에게 보여요' : '나만 볼 수 있어요';
+  $('fCatHint').textContent = cat === 'cong' ? '회중 모두에게 이름과 함께 보여요' : '이름과 함께 보여요' + (me ? ' · 아래 \'나만 보기\'를 켜면 나만 볼 수 있어요' : '');
+  $('fPrivWrap').hidden = !(me && cat === 'mine') || (editId && !(me && events.find(x => x.id === editId)?.owner === me));
   renderSwatches();
 }
 function renderSwatches() {
@@ -201,19 +208,20 @@ $('fColors').addEventListener('input', e => { if (e.target.id === 'fColorPick') 
 $('fCat').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) setFCat(b.dataset.cat); });
 
 function openAdd(ds) {
-  if (!me) return openJoin();
   editId = null; pickColor = null;
+  $('fWho').value = defaultWho(); $('fPrivate').checked = false;
   const d = parse(ds);
   $('evT').textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 일정 추가`;
   $('fText').value = ''; $('fTime').value = ''; $('fDate').value = ds; $('evErr').textContent = '';
   $('evDel').hidden = true; $('evOk').textContent = '저장';
   setFCat(lsGet('jd-last-cat') === 'mine' ? 'mine' : 'cong');
   $('evDlg').querySelector('details').open = false;
-  $('evDlg').showModal(); $('fText').focus();
+  $('evDlg').showModal(); ($('fWho').value ? $('fText') : $('fWho')).focus();
 }
 function openEdit(id) {
-  const ev = events.find(x => x.id === id); if (!ev || ev.owner !== me) return;
+  const ev = events.find(x => x.id === id); if (!ev || !canEdit(ev)) return;
   editId = id; pickColor = ev.color || null;
+  $('fWho').value = whoOf(ev); $('fPrivate').checked = !!ev.private;
   $('evT').textContent = '일정 수정';
   $('fText').value = ev.text || ''; $('fTime').value = ev.time || ''; $('fDate').value = ev.date; $('evErr').textContent = '';
   $('evDel').hidden = false; $('evOk').textContent = '수정';
@@ -223,33 +231,46 @@ function openEdit(id) {
 }
 $('evFrm').addEventListener('submit', async e => {
   e.preventDefault();
-  const text = $('fText').value.trim(), date = $('fDate').value;
-  if (!text) { $('evErr').textContent = '내용을 적어 주세요.'; return; }
+  const who = $('fWho').value.trim(), text = $('fText').value.trim(), date = $('fDate').value;
+  if (!who) { $('evErr').textContent = ERR.WHO_EMPTY; $('fWho').focus(); return; }
+  if (!text) { $('evErr').textContent = '내용을 적어 주세요.'; $('fText').focus(); return; }
   if (!date) { $('evErr').textContent = '날짜를 골라 주세요.'; return; }
-  const data = { date, time: $('fTime').value, text, kind: fCat === 'cong' ? '회중' : '개인', color: pickColor, private: fCat === 'mine' };
+  const priv = !!(me && fCat === 'mine' && $('fPrivate').checked);
+  const data = { who, date, time: $('fTime').value, text, kind: fCat === 'cong' ? '회중' : '개인', color: pickColor, private: priv };
   $('evOk').disabled = true;
   try {
-    if (editId) {
-      const old = events.find(x => x.id === editId);
-      if (old && old.date !== date) {
-        // 날짜가 바뀌면 새로 만들고 예전 것은 지움
-        await store.addEvent({ ...data, owner: me, done: false });
-        await store.deleteEvent(editId);
-      } else await store.editEvent(editId, data);
+    const old = editId ? events.find(x => x.id === editId) : null;
+    if (old && keys[old.id] && !(me && old.owner === me)) {
+      await store.editEventAnon(old.id, keys[old.id], data);
+      toast('수정했어요');
+    } else if (old) {
+      if (old.date !== date) { await store.addEvent({ ...data, owner: me, done: false }); await store.deleteEvent(old.id); }
+      else await store.editEvent(old.id, data);
       toast('수정했어요');
     } else {
-      await store.addEvent({ ...data, owner: me, done: false });
-      lsSet('jd-last-cat', fCat);
+      await addOne(data);
+      lsSet('jd-last-cat', fCat); lsSet(WHO_KEY, who);
       const d = parse(date); toast(`${d.getMonth() + 1}월 ${d.getDate()}일에 추가했어요`);
     }
     $('evDlg').close();
   } catch (x) { failed(x, $('evErr')); }
   finally { $('evOk').disabled = false; }
 });
+// 로그인했으면 내 이름으로, 아니면 이름만 적고 (열쇠는 이 기기에 보관)
+async function addOne(data) {
+  if (me) return store.addEvent({ ...data, owner: me, done: false });
+  const r = await store.addEventAnon(data);
+  if (r?.id && r?.token) { keys[r.id] = r.token; saveKeys(); }
+}
 $('evDel').addEventListener('click', async () => {
   if (!editId) return;
   $('evDel').disabled = true;
-  try { await store.deleteEvent(editId); toast('지웠어요'); $('evDlg').close(); }
+  try {
+    const ev = events.find(x => x.id === editId);
+    if (ev && keys[ev.id] && !(me && ev.owner === me)) { await store.deleteEventAnon(ev.id, keys[ev.id]); delete keys[ev.id]; saveKeys(); }
+    else await store.deleteEvent(editId);
+    toast('지웠어요'); $('evDlg').close();
+  }
   catch (x) { failed(x, $('evErr')); }
   finally { $('evDel').disabled = false; }
 });
@@ -261,7 +282,7 @@ function failed(x, where) {
 /* ---------- 빠르게 추가 ---------- */
 let qItems = [], qCat = 'cong';
 const qLabel = ds => { const d = parse(ds); return `${d.getMonth() + 1}/${d.getDate()}(${DOW[d.getDay()]})`; };
-const qCatOf = q => q.cat || (q.private ? 'mine' : qCat);
+const qCatOf = q => q.cat || qCat;
 function qPreview() {
   qItems = parseQuick($('qIn').value);
   $('qPrev').innerHTML = qItems.map(q => q.error
@@ -274,13 +295,16 @@ $('qIn').addEventListener('input', qPreview);
 $('qIn').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('quick').requestSubmit(); } });
 $('qCat').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (!b) return; qCat = b.dataset.cat; setCat($('qCat'), qCat); qPreview(); });
 $('quick').addEventListener('submit', async e => {
-  e.preventDefault(); if (!me) return;
+  e.preventDefault();
+  const who = $('qWho').value.trim();
+  if (!who) { toast(ERR.WHO_EMPTY); $('qWho').focus(); return; }
+  lsSet(WHO_KEY, who);
   const good = qItems.filter(q => !q.error); if (!good.length) return;
   $('qOk').disabled = true;
   let n = 0;
   for (const q of good) {
     const cat = qCatOf(q);
-    try { await store.addEvent({ date: q.date, time: q.time, text: q.text.slice(0, 200), kind: cat === 'cong' ? '회중' : '개인', owner: me, done: false, color: q.color, private: cat === 'mine' }); n++; }
+    try { await addOne({ who, date: q.date, time: q.time, text: q.text.slice(0, 200), kind: cat === 'cong' ? '회중' : '개인', color: q.color, private: !!(me && q.private && cat === 'mine') }); n++; }
     catch (x) { failed(x); break; }
   }
   if (n) {
@@ -292,7 +316,7 @@ $('quick').addEventListener('submit', async e => {
   $('qOk').disabled = !qItems.some(q => !q.error);
 });
 $('quickBtn').addEventListener('click', () => {
-  if (!me) return openJoin();
+  $('qWho').value = $('qWho').value || defaultWho();
   setCat($('qCat'), qCat); qPreview(); $('qDlg').showModal(); $('qIn').focus();
 });
 
@@ -307,10 +331,10 @@ function sRender() {
   const q = $('sIn').value.trim().toLowerCase();
   if (!q) { $('sList').innerHTML = '<li class="empty">찾을 말을 적어 주세요</li>'; return; }
   if (!sPool) { $('sList').innerHTML = '<li class="empty">불러오는 중…</li>'; return; }
-  const hits = sPool.filter(e => show[catOf(e)] && (e.text || '').toLowerCase().includes(q)).sort((a, b) => a.date.localeCompare(b.date) || (a.time || '').localeCompare(b.time || ''));
+  const hits = sPool.filter(e => show[catOf(e)] && ((e.text || '') + ' ' + whoOf(e)).toLowerCase().includes(q)).sort((a, b) => a.date.localeCompare(b.date) || (a.time || '').localeCompare(b.time || ''));
   $('sList').innerHTML = hits.length ? hits.slice(0, 80).map(e => {
     const d = parse(e.date);
-    return `<li style="--c:${colorOfEv(e)}"><span class="bar"></span><div class="tx"><small>${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()} (${DOW[d.getDay()]})${e.time ? ' ' + esc(e.time) : ''} · ${CAT[catOf(e)]}</small><b>${esc(e.text)}</b></div><button class="go" data-go="${e.date}">보기</button></li>`;
+    return `<li style="--c:${colorOfEv(e)}"><span class="bar"></span><div class="tx"><small>${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()} (${DOW[d.getDay()]})${e.time ? ' ' + esc(e.time) : ''} · ${CAT[catOf(e)]}${whoOf(e) ? ' · ' + esc(whoOf(e)) : ''}</small><b>${esc(e.text)}</b></div><button class="go" data-go="${e.date}">보기</button></li>`;
   }).join('') : '<li class="empty">찾는 일정이 없어요</li>';
 }
 $('sIn').addEventListener('input', sRender);
@@ -325,11 +349,11 @@ $('todayBtn').addEventListener('click', () => {
   if (t.getMonth() === mCur.getMonth() && t.getFullYear() === mCur.getFullYear()) setSel(ds);
   else { const diff = (t.getFullYear() - mCur.getFullYear()) * 12 + t.getMonth() - mCur.getMonth(); if (Math.abs(diff) === 1) { sel = ds; goMonth(diff); } else jumpTo(ds); }
 });
-$('addPill').addEventListener('click', () => (me ? openAdd(sel) : openJoin()));
+$('addPill').addEventListener('click', () => openAdd(sel));
 
 /* ---------- 메뉴 ---------- */
 function renderMenu() {
-  $('mWho').textContent = me ? `${myInfo()?.name || ''}님으로 로그인됨` : '로그인하면 일정을 추가할 수 있어요';
+  $('mWho').textContent = me ? `${myInfo()?.name || ''}님으로 로그인됨` : '로그인하지 않아도 이름만 적고 일정을 넣을 수 있어요';
   $('mLogin').textContent = me ? '내 정보 · 로그아웃' : '로그인';
   $('mGroup').textContent = group !== 'default' ? `그룹: ${group}` : '';
   $('cCong').value = colors.cong; $('cMine').value = colors.mine;
