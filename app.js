@@ -1,7 +1,7 @@
-import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300126';
-import { parseQuick } from './quick.js?v=2611300126';
-import { lunar, holidayName } from './holidays.js?v=2611300126';
-import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611300126';
+import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300129';
+import { parseQuick } from './quick.js?v=2611300129';
+import { lunar, holidayName } from './holidays.js?v=2611300129';
+import { setup, supabaseStore, localStore, ERR, isBig } from './store.js?v=2611300129';
 
 /* ---------- 도구 ---------- */
 const $ = id => document.getElementById(id);
@@ -32,7 +32,13 @@ const group = (() => {
 const groupLabel = g => (g === 'default' ? '기본' : g);
 const SESS_KEY = `daechae-session-${group}`;
 
-function banner(msg, err) { const b = $('banner'); b.textContent = msg; b.className = 'banner' + (err ? ' err' : ''); b.hidden = !msg; }
+// sticky: 서버 설정 안내처럼 계속 보여야 하는 글은 다른 곳에서 지우지 않음
+let bannerSticky = false;
+function banner(msg, err, sticky) {
+  if (!msg && bannerSticky) return;
+  if (sticky) bannerSticky = true;
+  const b = $('banner'); b.textContent = msg; b.className = 'banner' + (err ? ' err' : ''); b.hidden = !msg;
+}
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 1900); }
 
 /* ---------- 상태 ---------- */
@@ -99,6 +105,12 @@ const voterName = () => (me ? myInfo()?.name : lsGet(WHO_KEY)) || '';
 const endOf = e => e.end_date || e.date;
 const isMulti = e => !!e.end_date && e.end_date > e.date;
 const rangeLabel = e => { const a = parse(e.date), b = parse(endOf(e)); return `${a.getMonth() + 1}/${a.getDate()}~${a.getMonth() === b.getMonth() ? '' : b.getMonth() + 1 + '/'}${b.getDate()}`; };
+// 큰 행사(순회방문·순방·지역대회·KMS 등)가 걸린 날의 회중후대는 화면에서도 빼기 (서버 설정이 늦어도 바로 반영)
+function dropHosp(list) {
+  const big = list.filter(e => !e.auto && isBig(e.text));
+  if (!big.length) return list;
+  return list.filter(e => !(e.auto === 'sun-hosp' && big.some(b => e.date >= b.date && e.date <= (b.end_date || b.date))));
+}
 function rebuildIndex() {
   byDate = new Map();
   for (const e of events) {
@@ -258,7 +270,7 @@ function watchRange() {
   // 매주 일요일 '회중후대' 투표 (서버가 없는 것만 만듦)
   if (store.ensureSundays && !ensured.has(start + end)) { ensured.add(start + end); store.ensureSundays(start, end); }
   unWatch = store.watchWeek(start, end, d => {
-    events = d.events || [];
+    events = dropHosp(d.events || []);
     votesBy = new Map();
     for (const v of d.votes || []) { if (!votesBy.has(v.event_id)) votesBy.set(v.event_id, []); votesBy.get(v.event_id).push(v); }
     rebuildIndex();
@@ -476,7 +488,7 @@ $('quickBtn').addEventListener('click', () => {
 let sPool = null;
 async function sLoad() {
   const t = new Date();
-  try { sPool = (await store.loadRange(ymd(addMonths(t, -6)), ymd(addMonths(t, 13)))).events; } catch (x) { sPool = events; }
+  try { sPool = dropHosp((await store.loadRange(ymd(addMonths(t, -6)), ymd(addMonths(t, 13)))).events); } catch (x) { sPool = events; }
   sRender();
 }
 function sRender() {
@@ -512,7 +524,7 @@ function watchUpcoming() {
   const t = new Date(), s = ymd(t), e = ymd(addDays(t, 7));
   if (store.ensureSundays && !ensured.has('up' + s)) { ensured.add('up' + s); store.ensureSundays(s, e); }
   unUp = store.watchWeek(s, e, d => {
-    upEvents = d.events || [];
+    upEvents = dropHosp([...(d.events || []), ...events.filter(x => !x.auto && isBig(x.text))]).filter((x, i, a) => a.findIndex(y => y.id === x.id) === i);
     upVotes = new Map();
     for (const v of d.votes || []) { if (!upVotes.has(v.event_id)) upVotes.set(v.event_id, []); upVotes.get(v.event_id).push(v); }
     if (!['nWho', 'nReason'].includes(document.activeElement?.id)) renderNag();
@@ -741,7 +753,7 @@ try {
   store = localStore();
 }
 store.setToken(session?.token || null);
-if (store.version) store.version().then(v => { if ((+v || 0) < 11) banner('서버 설정이 최신이 아니에요. Supabase SQL Editor에서 supabase.sql 전체를 다시 실행해 주세요. (누구나 수정하기·회중후대·축구투표에 필요)', true); });
+if (store.version) store.version().then(v => { if ((+v || 0) < 11) banner('서버 설정이 최신이 아니에요. Supabase SQL Editor에서 supabase.sql 전체를 다시 실행한 뒤 ↻ 새로고침해 주세요.', true, true); });
 renderMonths(); center();
 requestAnimationFrame(center);
 watchRange();
