@@ -413,4 +413,78 @@ begin
 end $$;
 grant execute on function cal_vote(text, uuid, text, text, text, text, text) to anon, authenticated;
 
+-- ===================== 투표 두 가지: 회중투표('투표') · 축구투표('축구투표') =====================
+create or replace function cal_add_event_anon(p_grp text, p_who text, p_date date, p_time text, p_text text, p_kind text, p_color text default null)
+returns json language plpgsql security definer set search_path = public, extensions as $$
+declare t text := encode(extensions.gen_random_bytes(18), 'hex'); new_id uuid;
+begin
+  if p_kind not in ('회중', '투표', '축구투표') and coalesce(trim(p_who), '') = '' then raise exception 'WHO_EMPTY'; end if;
+  if coalesce(trim(p_text), '') = '' then raise exception 'TEXT_EMPTY'; end if;
+  insert into cal_events (grp, date, time, text, kind, owner, color, private, who, anon_token_hash)
+  values (p_grp, p_date, nullif(p_time, ''), left(p_text, 200), p_kind, '', case when p_color ~ '^#[0-9a-fA-F]{6}$' then p_color end,
+          false, case when p_kind in ('회중', '투표', '축구투표') then null else left(trim(p_who), 20) end, cal_hash(t))
+  returning id into new_id;
+  return json_build_object('id', new_id, 'token', t);
+end $$;
+
+create or replace function cal_edit_event_anon(p_grp text, p_id uuid, p_key text, p_who text, p_date date, p_time text, p_text text, p_kind text, p_color text)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if p_kind not in ('회중', '투표', '축구투표') and coalesce(trim(p_who), '') = '' then raise exception 'WHO_EMPTY'; end if;
+  update cal_events set who = case when p_kind in ('회중', '투표', '축구투표') then null else left(trim(p_who), 20) end, date = p_date,
+    time = nullif(p_time, ''), text = left(p_text, 200), kind = p_kind, color = case when p_color ~ '^#[0-9a-fA-F]{6}$' then p_color end
+  where id = p_id and grp = p_grp and anon_token_hash is not null and anon_token_hash = cal_hash(coalesce(p_key, ''));
+  if not found then raise exception 'NOT_OWNER'; end if;
+end $$;
+
+create or replace function cal_add_event(p_grp text, p_token text, p_date date, p_time text, p_text text, p_kind text,
+  p_color text default null, p_private boolean default false, p_who text default null)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+declare m text := cal_auth(p_grp, p_token); nm text;
+begin
+  select name into nm from cal_members where grp = p_grp and id = m;
+  insert into cal_events (grp, date, time, text, kind, owner, color, private, who)
+  values (p_grp, p_date, nullif(p_time, ''), p_text, p_kind, m, case when p_color ~ '^#[0-9a-fA-F]{6}$' then p_color end,
+          coalesce(p_private, false), case when p_kind in ('회중', '투표', '축구투표') then null else left(coalesce(nullif(trim(p_who), ''), nm), 20) end);
+end $$;
+
+create or replace function cal_edit_event(p_grp text, p_token text, p_id uuid, p_time text, p_text text, p_kind text, p_color text,
+  p_private boolean default null, p_who text default null)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+declare m text := cal_auth(p_grp, p_token);
+begin
+  update cal_events set time = nullif(p_time, ''), text = p_text, kind = p_kind,
+    color = case when p_color ~ '^#[0-9a-fA-F]{6}$' then p_color end,
+    private = coalesce(p_private, private),
+    who = case when p_kind in ('회중', '투표', '축구투표') then null else coalesce(left(nullif(trim(p_who), ''), 20), who) end
+  where id = p_id and grp = p_grp and owner = m and auto is null;
+  if not found then raise exception 'NOT_OWNER'; end if;
+end $$;
+
+create or replace function cal_vote(p_grp text, p_event uuid, p_voter text, p_choice text, p_key text, p_token text default null, p_reason text default null)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+declare m text; v text; r cal_votes%rowtype; rs text := case when p_choice = 'no' then nullif(left(trim(coalesce(p_reason, '')), 100), '') end;
+begin
+  if not exists (select 1 from cal_events where id = p_event and grp = p_grp and kind in ('투표', '축구투표')) then raise exception 'NO_VOTE'; end if;
+  if coalesce(p_token, '') <> '' then
+    select member into m from cal_sessions where token_hash = cal_hash(p_token) and grp = p_grp;
+  end if;
+  if m is not null then select name into v from cal_members where grp = p_grp and id = m;
+  else v := left(trim(coalesce(p_voter, '')), 20); end if;
+  if coalesce(v, '') = '' then raise exception 'WHO_EMPTY'; end if;
+  if m is null and coalesce(p_key, '') = '' then raise exception 'NOT_OWNER'; end if;
+  select * into r from cal_votes where event_id = p_event and voter = v;
+  if found and m is null and (r.key_hash is null or r.key_hash <> cal_hash(p_key)) then raise exception 'VOTE_TAKEN'; end if;
+  if p_choice = 'cancel' then delete from cal_votes where event_id = p_event and voter = v; return; end if;
+  if p_choice not in ('yes', 'no') then raise exception 'BAD_CHOICE'; end if;
+  insert into cal_votes (event_id, grp, voter, choice, member, key_hash, reason, updated_at)
+  values (p_event, p_grp, v, p_choice, m, case when coalesce(p_key, '') <> '' then cal_hash(p_key) end, rs, now())
+  on conflict (event_id, voter) do update set choice = excluded.choice, reason = excluded.reason, updated_at = now(),
+    member = coalesce(excluded.member, cal_votes.member), key_hash = coalesce(cal_votes.key_hash, excluded.key_hash);
+end $$;
+
+-- 서버 기능 버전 (화면이 서버 설정이 최신인지 확인할 때 씀)
+create or replace function cal_version() returns int language sql stable as $$ select 5 $$;
+grant execute on function cal_version() to anon, authenticated;
+
 notify pgrst, 'reload schema';
