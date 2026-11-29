@@ -487,4 +487,29 @@ end $$;
 create or replace function cal_version() returns int language sql stable as $$ select 5 $$;
 grant execute on function cal_version() to anon, authenticated;
 
+-- ===================== 누구나 수정·삭제 =====================
+-- '나만 보기' 일정과 매주 일요일 자동 투표만 빼고, 누구나 고치고 지울 수 있음
+create or replace function cal_edit_event_any(p_grp text, p_id uuid, p_who text, p_date date, p_time text, p_text text, p_kind text, p_color text)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if p_kind not in ('회중', '투표', '축구투표') and coalesce(trim(p_who), '') = '' then raise exception 'WHO_EMPTY'; end if;
+  if coalesce(trim(p_text), '') = '' then raise exception 'TEXT_EMPTY'; end if;
+  update cal_events set who = case when p_kind in ('회중', '투표', '축구투표') then null else left(trim(p_who), 20) end,
+    date = p_date, time = nullif(p_time, ''), text = left(p_text, 200), kind = p_kind,
+    color = case when p_color ~ '^#[0-9a-fA-F]{6}$' then p_color end
+  where id = p_id and grp = p_grp and not private and auto is null;
+  if not found then raise exception 'NOT_OWNER'; end if;
+end $$;
+
+create or replace function cal_delete_event_any(p_grp text, p_id uuid)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  delete from cal_events where id = p_id and grp = p_grp and not private and auto is null;
+  if not found then raise exception 'NOT_OWNER'; end if;
+end $$;
+
+grant execute on function cal_edit_event_any(text, uuid, text, date, text, text, text, text) to anon, authenticated;
+grant execute on function cal_delete_event_any(text, uuid) to anon, authenticated;
+create or replace function cal_version() returns int language sql stable as $$ select 6 $$;
+
 notify pgrst, 'reload schema';

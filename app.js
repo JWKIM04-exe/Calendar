@@ -1,7 +1,7 @@
-import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300026';
-import { parseQuick } from './quick.js?v=2611300026';
-import { lunar, holidayName } from './holidays.js?v=2611300026';
-import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611300026';
+import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300037';
+import { parseQuick } from './quick.js?v=2611300037';
+import { lunar, holidayName } from './holidays.js?v=2611300037';
+import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611300037';
 
 /* ---------- 도구 ---------- */
 const $ = id => document.getElementById(id);
@@ -44,7 +44,9 @@ let keys = (() => { try { return JSON.parse(lsGet(KEYS_KEY)) || {}; } catch { re
 const saveKeys = () => lsSet(KEYS_KEY, JSON.stringify(keys));
 const whoOf = e => (catOf(e) !== 'mine' ? '' : e.who || members.find(m => m.id === e.owner)?.name || '');
 const shortName = n => (n && n.length === 3 && /^[가-힣]+$/.test(n) ? n.slice(1) : n || '');
-const canEdit = e => (me && e.owner === me) || !!keys[e.id];
+// 누구나 고칠 수 있음 (나만 보기 일정은 본인만, 매주 자동 투표는 고정)
+const mineOwned = e => !!(me && e.owner === me);
+const canEdit = e => !e.auto && (!e.private || mineOwned(e));
 const WHO_KEY = 'jd-who';
 const defaultWho = () => (me ? myInfo()?.name : '') || lsGet(WHO_KEY) || '';
 // '이름 저장하기' 체크: 켜면 이 기기에 이름을 기억, 끄면 지움
@@ -266,7 +268,7 @@ function setFCat(cat) {
   fCat = cat; setCat($('fCat'), cat);
   $('fWhoWrap').hidden = cat !== 'mine';
   $('fCatHint').textContent = isVote(cat) ? '날짜를 누르면 참가·불참 투표를 할 수 있어요. 누가 투표했는지 모두 볼 수 있어요' : cat === 'cong' ? '회중 모두에게 보여요 (이름 없이)' : '이름과 함께 보여요' + (me ? ' · 아래 \'나만 보기\'를 켜면 나만 볼 수 있어요' : '');
-  $('fPrivWrap').hidden = !(me && cat === 'mine') || (editId && !(me && events.find(x => x.id === editId)?.owner === me));
+  $('fPrivWrap').hidden = !(me && cat === 'mine') || (editId && !mineOwned(events.find(x => x.id === editId) || {}));
   renderSwatches();
 }
 function renderSwatches() {
@@ -315,8 +317,8 @@ $('evFrm').addEventListener('submit', async e => {
   $('evOk').disabled = true;
   try {
     const old = editId ? events.find(x => x.id === editId) : null;
-    if (old && keys[old.id] && !(me && old.owner === me)) {
-      await store.editEventAnon(old.id, keys[old.id], data);
+    if (old && !mineOwned(old)) {
+      await store.editEventAny(old.id, data);
       toast('수정했어요');
     } else if (old) {
       if (old.date !== date) { await store.addEvent({ ...data, owner: me, done: false }); await store.deleteEvent(old.id); }
@@ -342,8 +344,8 @@ $('evDel').addEventListener('click', async () => {
   $('evDel').disabled = true;
   try {
     const ev = events.find(x => x.id === editId);
-    if (ev && keys[ev.id] && !(me && ev.owner === me)) { await store.deleteEventAnon(ev.id, keys[ev.id]); delete keys[ev.id]; saveKeys(); }
-    else await store.deleteEvent(editId);
+    if (ev && mineOwned(ev)) await store.deleteEvent(editId);
+    else { await store.deleteEventAny(editId); if (keys[editId]) { delete keys[editId]; saveKeys(); } }
     toast('지웠어요'); $('evDlg').close();
   }
   catch (x) { failed(x, $('evErr')); }
@@ -583,7 +585,7 @@ try {
   store = localStore();
 }
 store.setToken(session?.token || null);
-if (store.version) store.version().then(v => { if ((+v || 0) < 5) banner('서버 설정이 최신이 아니에요. Supabase SQL Editor에서 supabase.sql 전체를 다시 실행해 주세요. (회중후대·축구투표에 필요)', true); });
+if (store.version) store.version().then(v => { if ((+v || 0) < 6) banner('서버 설정이 최신이 아니에요. Supabase SQL Editor에서 supabase.sql 전체를 다시 실행해 주세요. (누구나 수정하기·회중후대·축구투표에 필요)', true); });
 renderMonths(); center();
 requestAnimationFrame(center);
 watchRange();
