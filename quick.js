@@ -45,6 +45,7 @@ export function parseOne(src, now = new Date()) {
   let words = src.trim().split(/\s+/);
   const pw = words.filter(w => /^(개인일정|개인|나만보기|나만|비공개)$/.test(w));
   if (pw.length && pw.length < words.length) { priv = true; cat = 'mine'; words = words.filter(w => !pw.includes(w)); src = words.join(' '); s = ' ' + src + ' '; }
+  else if (words.some(w => w === '60기') && words.length > 1) { cat = 'g60'; words = words.filter(w => w !== '60기'); src = words.join(' '); s = ' ' + src + ' '; }
   else if (words.some(w => w === '축구투표') && words.length > 1) { cat = 'soccer'; words = words.filter(w => w !== '축구투표'); src = words.join(' '); s = ' ' + src + ' '; }
   else if (words.some(w => w === '투표' || w === '회중투표') && words.length > 1) {
     cat = words.some(w => /^축구/.test(w)) ? 'soccer' : 'vote';

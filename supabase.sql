@@ -418,11 +418,11 @@ create or replace function cal_add_event_anon(p_grp text, p_who text, p_date dat
 returns json language plpgsql security definer set search_path = public, extensions as $$
 declare t text := encode(extensions.gen_random_bytes(18), 'hex'); new_id uuid;
 begin
-  if p_kind not in ('회중', '투표', '축구투표') and coalesce(trim(p_who), '') = '' then raise exception 'WHO_EMPTY'; end if;
+  if p_kind not in ('회중', '투표', '축구투표', '60기') and coalesce(trim(p_who), '') = '' then raise exception 'WHO_EMPTY'; end if;
   if coalesce(trim(p_text), '') = '' then raise exception 'TEXT_EMPTY'; end if;
   insert into cal_events (grp, date, time, text, kind, owner, color, private, who, anon_token_hash)
   values (p_grp, p_date, nullif(p_time, ''), left(p_text, 200), p_kind, '', case when p_color ~ '^#[0-9a-fA-F]{6}$' then p_color end,
-          false, case when p_kind in ('회중', '투표', '축구투표') then null else left(trim(p_who), 20) end, cal_hash(t))
+          false, case when p_kind in ('회중', '투표', '축구투표', '60기') then null else left(trim(p_who), 20) end, cal_hash(t))
   returning id into new_id;
   return json_build_object('id', new_id, 'token', t);
 end $$;
@@ -430,8 +430,8 @@ end $$;
 create or replace function cal_edit_event_anon(p_grp text, p_id uuid, p_key text, p_who text, p_date date, p_time text, p_text text, p_kind text, p_color text)
 returns void language plpgsql security definer set search_path = public, extensions as $$
 begin
-  if p_kind not in ('회중', '투표', '축구투표') and coalesce(trim(p_who), '') = '' then raise exception 'WHO_EMPTY'; end if;
-  update cal_events set who = case when p_kind in ('회중', '투표', '축구투표') then null else left(trim(p_who), 20) end, date = p_date,
+  if p_kind not in ('회중', '투표', '축구투표', '60기') and coalesce(trim(p_who), '') = '' then raise exception 'WHO_EMPTY'; end if;
+  update cal_events set who = case when p_kind in ('회중', '투표', '축구투표', '60기') then null else left(trim(p_who), 20) end, date = p_date,
     time = nullif(p_time, ''), text = left(p_text, 200), kind = p_kind, color = case when p_color ~ '^#[0-9a-fA-F]{6}$' then p_color end
   where id = p_id and grp = p_grp and anon_token_hash is not null and anon_token_hash = cal_hash(coalesce(p_key, ''));
   if not found then raise exception 'NOT_OWNER'; end if;
@@ -445,7 +445,7 @@ begin
   select name into nm from cal_members where grp = p_grp and id = m;
   insert into cal_events (grp, date, time, text, kind, owner, color, private, who)
   values (p_grp, p_date, nullif(p_time, ''), p_text, p_kind, m, case when p_color ~ '^#[0-9a-fA-F]{6}$' then p_color end,
-          coalesce(p_private, false), case when p_kind in ('회중', '투표', '축구투표') then null else left(coalesce(nullif(trim(p_who), ''), nm), 20) end);
+          coalesce(p_private, false), case when p_kind in ('회중', '투표', '축구투표', '60기') then null else left(coalesce(nullif(trim(p_who), ''), nm), 20) end);
 end $$;
 
 create or replace function cal_edit_event(p_grp text, p_token text, p_id uuid, p_time text, p_text text, p_kind text, p_color text,
@@ -456,7 +456,7 @@ begin
   update cal_events set time = nullif(p_time, ''), text = p_text, kind = p_kind,
     color = case when p_color ~ '^#[0-9a-fA-F]{6}$' then p_color end,
     private = coalesce(p_private, private),
-    who = case when p_kind in ('회중', '투표', '축구투표') then null else coalesce(left(nullif(trim(p_who), ''), 20), who) end
+    who = case when p_kind in ('회중', '투표', '축구투표', '60기') then null else coalesce(left(nullif(trim(p_who), ''), 20), who) end
   where id = p_id and grp = p_grp and owner = m and auto is null;
   if not found then raise exception 'NOT_OWNER'; end if;
 end $$;
@@ -492,9 +492,9 @@ grant execute on function cal_version() to anon, authenticated;
 create or replace function cal_edit_event_any(p_grp text, p_id uuid, p_who text, p_date date, p_time text, p_text text, p_kind text, p_color text)
 returns void language plpgsql security definer set search_path = public, extensions as $$
 begin
-  if p_kind not in ('회중', '투표', '축구투표') and coalesce(trim(p_who), '') = '' then raise exception 'WHO_EMPTY'; end if;
+  if p_kind not in ('회중', '투표', '축구투표', '60기') and coalesce(trim(p_who), '') = '' then raise exception 'WHO_EMPTY'; end if;
   if coalesce(trim(p_text), '') = '' then raise exception 'TEXT_EMPTY'; end if;
-  update cal_events set who = case when p_kind in ('회중', '투표', '축구투표') then null else left(trim(p_who), 20) end,
+  update cal_events set who = case when p_kind in ('회중', '투표', '축구투표', '60기') then null else left(trim(p_who), 20) end,
     date = p_date, time = nullif(p_time, ''), text = left(p_text, 200), kind = p_kind,
     color = case when p_color ~ '^#[0-9a-fA-F]{6}$' then p_color end
   where id = p_id and grp = p_grp and not private and auto is null;
@@ -531,11 +531,11 @@ create or replace function cal_add_event_anon(p_grp text, p_who text, p_date dat
 returns json language plpgsql security definer set search_path = public, extensions as $$
 declare t text := encode(extensions.gen_random_bytes(18), 'hex'); new_id uuid;
 begin
-  if p_kind not in ('회중', '투표', '축구투표') and coalesce(trim(p_who), '') = '' then raise exception 'WHO_EMPTY'; end if;
+  if p_kind not in ('회중', '투표', '축구투표', '60기') and coalesce(trim(p_who), '') = '' then raise exception 'WHO_EMPTY'; end if;
   if coalesce(trim(p_text), '') = '' then raise exception 'TEXT_EMPTY'; end if;
   insert into cal_events (grp, date, end_date, time, text, kind, owner, color, private, who, anon_token_hash)
   values (p_grp, p_date, cal_end(p_date, p_end, p_kind), nullif(p_time, ''), left(p_text, 200), p_kind, '', case when p_color ~ '^#[0-9a-fA-F]{6}$' then p_color end,
-          false, case when p_kind in ('회중', '투표', '축구투표') then null else left(trim(p_who), 20) end, cal_hash(t))
+          false, case when p_kind in ('회중', '투표', '축구투표', '60기') then null else left(trim(p_who), 20) end, cal_hash(t))
   returning id into new_id;
   return json_build_object('id', new_id, 'token', t);
 end $$;
@@ -544,9 +544,9 @@ drop function if exists cal_edit_event_any(text, uuid, text, date, text, text, t
 create or replace function cal_edit_event_any(p_grp text, p_id uuid, p_who text, p_date date, p_time text, p_text text, p_kind text, p_color text, p_end date default null)
 returns void language plpgsql security definer set search_path = public, extensions as $$
 begin
-  if p_kind not in ('회중', '투표', '축구투표') and coalesce(trim(p_who), '') = '' then raise exception 'WHO_EMPTY'; end if;
+  if p_kind not in ('회중', '투표', '축구투표', '60기') and coalesce(trim(p_who), '') = '' then raise exception 'WHO_EMPTY'; end if;
   if coalesce(trim(p_text), '') = '' then raise exception 'TEXT_EMPTY'; end if;
-  update cal_events set who = case when p_kind in ('회중', '투표', '축구투표') then null else left(trim(p_who), 20) end,
+  update cal_events set who = case when p_kind in ('회중', '투표', '축구투표', '60기') then null else left(trim(p_who), 20) end,
     date = p_date, end_date = cal_end(p_date, p_end, p_kind), time = nullif(p_time, ''), text = left(p_text, 200), kind = p_kind,
     color = case when p_color ~ '^#[0-9a-fA-F]{6}$' then p_color end
   where id = p_id and grp = p_grp and not private and auto is null;
@@ -562,7 +562,7 @@ begin
   select name into nm from cal_members where grp = p_grp and id = m;
   insert into cal_events (grp, date, end_date, time, text, kind, owner, color, private, who)
   values (p_grp, p_date, cal_end(p_date, p_end, p_kind), nullif(p_time, ''), p_text, p_kind, m, case when p_color ~ '^#[0-9a-fA-F]{6}$' then p_color end,
-          coalesce(p_private, false), case when p_kind in ('회중', '투표', '축구투표') then null else left(coalesce(nullif(trim(p_who), ''), nm), 20) end);
+          coalesce(p_private, false), case when p_kind in ('회중', '투표', '축구투표', '60기') then null else left(coalesce(nullif(trim(p_who), ''), nm), 20) end);
 end $$;
 
 drop function if exists cal_edit_event(text, text, uuid, text, text, text, text, boolean, text);
@@ -575,7 +575,7 @@ begin
     end_date = cal_end(date, p_end, p_kind),
     color = case when p_color ~ '^#[0-9a-fA-F]{6}$' then p_color end,
     private = coalesce(p_private, private),
-    who = case when p_kind in ('회중', '투표', '축구투표') then null else coalesce(left(nullif(trim(p_who), ''), 20), who) end
+    who = case when p_kind in ('회중', '투표', '축구투표', '60기') then null else coalesce(left(nullif(trim(p_who), ''), 20), who) end
   where id = p_id and grp = p_grp and owner = m and auto is null;
   if not found then raise exception 'NOT_OWNER'; end if;
 end $$;
@@ -593,6 +593,6 @@ grant execute on function cal_add_event_anon(text, text, date, text, text, text,
 grant execute on function cal_edit_event_any(text, uuid, text, date, text, text, text, text, date) to anon, authenticated;
 grant execute on function cal_add_event(text, text, date, text, text, text, text, boolean, text, date) to anon, authenticated;
 grant execute on function cal_edit_event(text, text, uuid, text, text, text, text, boolean, text, date) to anon, authenticated;
-create or replace function cal_version() returns int language sql stable as $$ select 7 $$;
+create or replace function cal_version() returns int language sql stable as $$ select 8 $$;
 
 notify pgrst, 'reload schema';

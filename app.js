@@ -1,7 +1,7 @@
-import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300050';
-import { parseQuick } from './quick.js?v=2611300050';
-import { lunar, holidayName } from './holidays.js?v=2611300050';
-import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611300050';
+import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300056';
+import { parseQuick } from './quick.js?v=2611300056';
+import { lunar, holidayName } from './holidays.js?v=2611300056';
+import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611300056';
 
 /* ---------- 도구 ---------- */
 const $ = id => document.getElementById(id);
@@ -30,15 +30,15 @@ const myInfo = () => members.find(m => m.id === me);
 setup({ group, banner, lsGet, lsSet, getMe: () => me });
 
 // 분류: 주덕회중(모두에게 보임) / 개인일정(나만 보임)
-const CAT = { cong: '주덕회중', mine: '개인일정', vote: '회중투표', soccer: '축구투표' };
-const DEF_COLORS = { cong: '#1f9d6b', mine: '#f08a24', vote: '#9b4fd6', soccer: '#84cc16' };
+const CAT = { cong: '주덕회중', mine: '개인일정', vote: '회중투표', soccer: '축구투표', g60: '60기' };
+const DEF_COLORS = { cong: '#1f9d6b', mine: '#f08a24', vote: '#9b4fd6', soccer: '#e5484d', g60: '#8b5a2b' };
 const COLOR_KEY = 'jd-cat-colors-v2';
-let colors = (() => { try { return { ...DEF_COLORS, ...JSON.parse(lsGet(COLOR_KEY)) }; } catch { return { ...DEF_COLORS }; } })();
-let show = { cong: true, mine: true, vote: true, soccer: true };
+let colors = (() => { try { const c = { ...DEF_COLORS, ...JSON.parse(lsGet(COLOR_KEY)) }; if (c.soccer === '#84cc16') c.soccer = DEF_COLORS.soccer; return c; } catch { return { ...DEF_COLORS }; } })();
+let show = { cong: true, mine: true, vote: true, soccer: true, g60: true };
 let votesBy = new Map();
 const DEVICE_KEY = (() => { let k = lsGet('jd-device-key'); if (!k) { k = [...crypto.getRandomValues(new Uint8Array(18))].map(b => b.toString(16).padStart(2, '0')).join(''); lsSet('jd-device-key', k); } return k; })();
 const isVote = c => c === 'vote' || c === 'soccer';
-const catOf = e => (e.kind === '축구투표' ? 'soccer' : e.kind === '투표' ? 'vote' : e.private || e.kind === '개인' ? 'mine' : 'cong');
+const catOf = e => (e.kind === '60기' ? 'g60' : e.kind === '축구투표' ? 'soccer' : e.kind === '투표' ? 'vote' : e.private || e.kind === '개인' ? 'mine' : 'cong');
 const KEYS_KEY = `jd-anon-keys-${group}`;
 let keys = (() => { try { return JSON.parse(lsGet(KEYS_KEY)) || {}; } catch { return {}; } })();
 const saveKeys = () => lsSet(KEYS_KEY, JSON.stringify(keys));
@@ -57,7 +57,7 @@ function rememberWho(name, on) {
   if (typeof renderNag === 'function') setTimeout(renderNag);
 }
 // 사람별 개인일정 기본색: 이름으로 정해지고(김지웅은 파랑), 메뉴에서 바꿀 수 있음
-const PERSON_PALETTE = ['#2f6fdf', '#f08a24', '#d23c7a', '#e5484d', '#2aa6b8', '#d6a21f', '#5b5bd6', '#a0522d', '#c2410c', '#0f766e'];
+const PERSON_PALETTE = ['#2f6fdf', '#f08a24', '#d23c7a', '#2aa6b8', '#d6a21f', '#5b5bd6', '#c2410c', '#0f766e'];
 const PERSON_FIXED = { '김지웅': '#2f6fdf' };
 const PC_KEY = `jd-person-colors-${group}`;
 let personOver = (() => { try { return JSON.parse(lsGet(PC_KEY)) || {}; } catch { return {}; } })();
@@ -278,7 +278,7 @@ $('dAdd').addEventListener('click', () => openAdd(dayDs));
 
 /* ---------- 일정 추가·수정 ---------- */
 let editId = null, fCat = 'cong', pickColor = null;
-const KIND = { cong: '회중', mine: '개인', vote: '투표', soccer: '축구투표' };
+const KIND = { cong: '회중', mine: '개인', vote: '투표', soccer: '축구투표', g60: '60기' };
 const SWATCHES = ['#3b7cf6', '#1f9d6b', '#f08a24', '#e5484d', '#d23c7a', '#9b4fd6', '#d6a21f', '#2aa6b8', '#7a4b2a', '#6b7280'];
 function setCat(box, cat) {
   box.querySelectorAll('[data-cat]').forEach(b => b.classList.toggle('on', b.dataset.cat === cat));
@@ -287,7 +287,7 @@ function setFCat(cat) {
   fCat = cat; setCat($('fCat'), cat);
   $('fWhoWrap').hidden = cat !== 'mine';
   $('fEndWrap').hidden = isVote(cat);
-  $('fCatHint').textContent = isVote(cat) ? '날짜를 누르면 참가·불참 투표를 할 수 있어요. 누가 투표했는지 모두 볼 수 있어요' : cat === 'cong' ? '회중 모두에게 보여요 (이름 없이)' : '이름과 함께 보여요' + (me ? ' · 아래 \'나만 보기\'를 켜면 나만 볼 수 있어요' : '');
+  $('fCatHint').textContent = isVote(cat) ? '날짜를 누르면 참가·불참 투표를 할 수 있어요. 누가 투표했는지 모두 볼 수 있어요' : cat === 'cong' ? '회중 모두에게 보여요 (이름 없이)' : cat === 'g60' ? '60기 일정 · 모두에게 보여요 (이름 없이)' : '이름과 함께 보여요' + (me ? ' · 아래 \'나만 보기\'를 켜면 나만 볼 수 있어요' : '');
   $('fPrivWrap').hidden = !(me && cat === 'mine') || (editId && !mineOwned(events.find(x => x.id === editId) || {}));
   renderSwatches();
 }
@@ -311,7 +311,7 @@ function openAdd(ds) {
   $('evT').textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 일정 추가`;
   $('fText').value = ''; $('fTime').value = ''; $('fDate').value = ds; $('fEnd').value = ''; $('evErr').textContent = '';
   $('evDel').hidden = true; $('evOk').textContent = '저장';
-  setFCat(['mine', 'vote', 'soccer'].includes(lsGet('jd-last-cat')) ? lsGet('jd-last-cat') : 'cong');
+  setFCat(['mine', 'vote', 'soccer', 'g60'].includes(lsGet('jd-last-cat')) ? lsGet('jd-last-cat') : 'cong');
   $('evDlg').querySelector('details').open = false;
   $('evDlg').showModal(); (fCat === 'mine' && !$('fWho').value ? $('fWho') : $('fText')).focus();
 }
@@ -533,7 +533,7 @@ function renderMenu() {
   $('mWho').textContent = me ? `${myInfo()?.name || ''}님으로 로그인됨` : '로그인하지 않아도 이름만 적고 일정을 넣을 수 있어요';
   $('mLogin').textContent = me ? '내 정보 · 로그아웃' : '로그인';
   $('mGroup').textContent = group !== 'default' ? `그룹: ${group}` : '';
-  $('cCong').value = colors.cong; $('cVote').value = colors.vote; $('cSoccer').value = colors.soccer;
+  $('cCong').value = colors.cong; $('cVote').value = colors.vote; $('cSoccer').value = colors.soccer; $('cG60').value = colors.g60;
   const names = [...new Set([...members.map(m => m.name), ...events.filter(e => catOf(e) === 'mine').map(whoOf)].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
   $('pcList').innerHTML = names.length ? names.map(n => `<div class="crow"><span class="lgt" style="background:${personColor(n)};border-radius:50%"></span><b>${esc(n)}</b><input type="color" data-pc="${esc(n)}" value="${personColor(n)}" aria-label="${esc(n)} 개인일정 색"></div>`).join('')
     : '<p class="fhint" style="padding:8px 6px">개인일정을 넣은 사람이 생기면 여기에 나와요.</p>';
@@ -548,6 +548,7 @@ const setColor = (k, v) => { colors[k] = v; lsSet(COLOR_KEY, JSON.stringify(colo
 $('cCong').addEventListener('input', e => setColor('cong', e.target.value));
 $('cVote').addEventListener('input', e => setColor('vote', e.target.value));
 $('cSoccer').addEventListener('input', e => setColor('soccer', e.target.value));
+$('cG60').addEventListener('input', e => setColor('g60', e.target.value));
 $('pcList').addEventListener('input', e => {
   const n = e.target.dataset.pc; if (!n) return;
   personOver[n] = e.target.value; lsSet(PC_KEY, JSON.stringify(personOver));
@@ -656,7 +657,7 @@ try {
   store = localStore();
 }
 store.setToken(session?.token || null);
-if (store.version) store.version().then(v => { if ((+v || 0) < 6) banner('서버 설정이 최신이 아니에요. Supabase SQL Editor에서 supabase.sql 전체를 다시 실행해 주세요. (누구나 수정하기·회중후대·축구투표에 필요)', true); });
+if (store.version) store.version().then(v => { if ((+v || 0) < 8) banner('서버 설정이 최신이 아니에요. Supabase SQL Editor에서 supabase.sql 전체를 다시 실행해 주세요. (누구나 수정하기·회중후대·축구투표에 필요)', true); });
 renderMonths(); center();
 requestAnimationFrame(center);
 watchRange();
