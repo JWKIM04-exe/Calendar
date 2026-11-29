@@ -1,7 +1,7 @@
-import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300037';
-import { parseQuick } from './quick.js?v=2611300037';
-import { lunar, holidayName } from './holidays.js?v=2611300037';
-import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611300037';
+import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300045';
+import { parseQuick } from './quick.js?v=2611300045';
+import { lunar, holidayName } from './holidays.js?v=2611300045';
+import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611300045';
 
 /* ---------- 도구 ---------- */
 const $ = id => document.getElementById(id);
@@ -54,6 +54,7 @@ const saveOn = () => lsGet('jd-who-save') !== '0';
 function rememberWho(name, on) {
   lsSet('jd-who-save', on ? '1' : '0');
   if (on && name) lsSet(WHO_KEY, name); else if (!on) lsDel(WHO_KEY);
+  if (typeof renderNag === 'function') setTimeout(renderNag);
 }
 // 사람별 개인일정 기본색: 이름으로 정해지고(김지웅은 파랑), 메뉴에서 바꿀 수 있음
 const PERSON_PALETTE = ['#2f6fdf', '#f08a24', '#d23c7a', '#e5484d', '#2aa6b8', '#d6a21f', '#5b5bd6', '#a0522d', '#c2410c', '#0f766e'];
@@ -226,9 +227,9 @@ function renderDay() {
   }).join('') : '<li class="empty">일정이 없어요</li>';
 }
 $('dList').addEventListener('input', e => { if (e.target.id === 'vWho' && saveOn()) lsSet(WHO_KEY, e.target.value.trim()); });
-async function sendVote(id, choice, reason, btn) {
-  const name = me ? myInfo()?.name : ($('vWho')?.value.trim() || '');
-  if (!name) { toast('투표할 이름을 적어 주세요'); $('vWho')?.focus(); return false; }
+async function sendVote(id, choice, reason, btn, whoInput = $('vWho')) {
+  const name = me ? myInfo()?.name : (whoInput?.value.trim() || '');
+  if (!name) { toast('투표할 이름을 적어 주세요'); whoInput?.focus(); return false; }
   if (!me && saveOn()) lsSet(WHO_KEY, name);
   if (btn) btn.disabled = true;
   try {
@@ -433,6 +434,55 @@ $('todayBtn').addEventListener('click', () => {
 });
 $('addPill').addEventListener('click', () => openAdd(sel));
 
+/* ---------- 투표해 주세요 (앞으로 일주일) ---------- */
+let upEvents = [], upVotes = new Map(), unUp = null, upReason = null, upOpen = true;
+const NAG_KEY = 'jd-nag-hidden';
+function watchUpcoming() {
+  if (!store) return;
+  if (unUp) unUp();
+  const t = new Date(), s = ymd(t), e = ymd(addDays(t, 7));
+  if (store.ensureSundays && !ensured.has('up' + s)) { ensured.add('up' + s); store.ensureSundays(s, e); }
+  unUp = store.watchWeek(s, e, d => {
+    upEvents = d.events || [];
+    upVotes = new Map();
+    for (const v of d.votes || []) { if (!upVotes.has(v.event_id)) upVotes.set(v.event_id, []); upVotes.get(v.event_id).push(v); }
+    if (!['nWho', 'nReason'].includes(document.activeElement?.id)) renderNag();
+  });
+}
+function pendingVotes() {
+  const name = voterName();
+  return upEvents.filter(e => isVote(catOf(e)) && !(name && (upVotes.get(e.id) || []).some(v => v.voter === name)))
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.time || '').localeCompare(b.time || ''));
+}
+function renderNag() {
+  const list = pendingVotes(), box = $('nag');
+  const hidden = (() => { try { return sessionStorage.getItem(NAG_KEY) === list.map(e => e.id).join(','); } catch { return false; } })();
+  if (!list.length || hidden) { box.hidden = true; return; }
+  box.hidden = false;
+  const name = voterName();
+  const items = upOpen ? list : list.slice(0, 1);
+  box.innerHTML = `<div class="nh"><b>투표해 주세요</b><span>앞으로 일주일 · ${list.length}개</span>
+      <button class="nt" id="nToggle" aria-expanded="${upOpen}">${upOpen ? '접기' : '펼치기'}</button><button class="x" id="nClose" aria-label="알림 닫기">×</button></div>`
+    + (!me && upOpen ? `<div class="nwho"><input id="nWho" class="inp" maxlength="20" placeholder="투표할 이름" value="${esc(name)}" autocomplete="off"></div>` : '')
+    + (upOpen ? items.map(e => {
+      const d = parse(e.date), vs = upVotes.get(e.id) || [], y = vs.filter(v => v.choice === 'yes').length, n = vs.length - y;
+      return `<div class="ni" style="--c:${colorOfEv(e)}"><div class="nt2"><small>${d.getMonth() + 1}/${d.getDate()}(${DOW[d.getDay()]})${e.time ? ' ' + esc(e.time) : ''} · ${CAT[catOf(e)]} · 참가 ${y} · 불참 ${n}</small><b>${esc(e.text)}</b></div>
+        <div class="nb"><button class="yes" data-nv="${esc(e.id)}" data-ch="yes">참가</button><button class="no" data-nv="${esc(e.id)}" data-ch="no">불참</button></div>
+        ${upReason === e.id ? `<div class="nr"><input id="nReason" class="inp" maxlength="100" placeholder="불참 이유 (선택)" enterkeyhint="done"><button class="btn pri" data-nno="${esc(e.id)}">불참으로 투표</button></div>` : ''}</div>`;
+    }).join('') : `<button class="nmore" id="nToggle2">${esc(list[0].text)} 외 ${list.length - 1}개 · 펼쳐서 투표하기</button>`);
+}
+$('nag').addEventListener('input', e => { if (e.target.id === 'nWho' && saveOn()) lsSet(WHO_KEY, e.target.value.trim()); });
+$('nag').addEventListener('click', async e => {
+  if (e.target.closest('#nToggle, #nToggle2')) { upOpen = !upOpen; renderNag(); return; }
+  if (e.target.closest('#nClose')) { try { sessionStorage.setItem(NAG_KEY, pendingVotes().map(x => x.id).join(',')); } catch {} renderNag(); return; }
+  const nb = e.target.closest('[data-nno]');
+  if (nb) { if (await sendVote(nb.dataset.nno, 'no', $('nReason')?.value || '', nb, $('nWho'))) { upReason = null; renderNag(); } return; }
+  const b = e.target.closest('[data-nv]'); if (!b) return;
+  if (b.dataset.ch === 'no') { upReason = upReason === b.dataset.nv ? null : b.dataset.nv; renderNag(); $('nReason')?.focus(); return; }
+  if (await sendVote(b.dataset.nv, 'yes', '', b, $('nWho'))) { upReason = null; renderNag(); }
+});
+$('nag').addEventListener('keydown', e => { if (e.target.id === 'nReason' && e.key === 'Enter' && !e.isComposing) { e.preventDefault(); $('nag').querySelector('[data-nno]')?.click(); } });
+
 /* ---------- 새로고침 ---------- */
 function reloadApp() { $('ptr').classList.add('go'); $('ptr').textContent = '새로고침 중…'; setTimeout(() => location.reload(), 120); }
 $('refreshBtn').addEventListener('click', reloadApp);
@@ -495,7 +545,7 @@ function setSession(id, token) {
   session = id ? { id, token } : null; me = id || null;
   store.setToken(token || null);
   if (session) lsSet(SESS_KEY, JSON.stringify(session)); else lsDel(SESS_KEY);
-  updatePill(); renderMenu(); watchRange();
+  updatePill(); renderMenu(); watchRange(); renderNag();
 }
 let joinMode = 'login';
 function joinShow(mode) {
@@ -589,11 +639,12 @@ if (store.version) store.version().then(v => { if ((+v || 0) < 6) banner('서버
 renderMonths(); center();
 requestAnimationFrame(center);
 watchRange();
+watchUpcoming();
 let first = true;
 store.watchMembers(list => {
   members = list.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko'));
   if (first) { first = false; if (me && !members.some(m => m.id === me)) setSession(null); }
-  renderMenu(); updatePill();
+  renderMenu(); updatePill(); renderNag();
 });
 
 // 앱으로 설치할 수 있게 (휴대폰 홈 화면에 추가)
