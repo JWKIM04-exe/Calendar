@@ -1,7 +1,7 @@
-import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611292322';
-import { parseQuick } from './quick.js?v=2611292322';
-import { lunar, holidayName } from './holidays.js?v=2611292322';
-import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611292322';
+import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611292325';
+import { parseQuick } from './quick.js?v=2611292325';
+import { lunar, holidayName } from './holidays.js?v=2611292325';
+import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611292325';
 
 /* ---------- 도구 ---------- */
 const $ = id => document.getElementById(id);
@@ -39,7 +39,7 @@ const catOf = e => (e.private || e.kind === '개인' ? 'mine' : 'cong');
 const KEYS_KEY = `jd-anon-keys-${group}`;
 let keys = (() => { try { return JSON.parse(lsGet(KEYS_KEY)) || {}; } catch { return {}; } })();
 const saveKeys = () => lsSet(KEYS_KEY, JSON.stringify(keys));
-const whoOf = e => e.who || members.find(m => m.id === e.owner)?.name || '';
+const whoOf = e => (catOf(e) === 'cong' ? '' : e.who || members.find(m => m.id === e.owner)?.name || '');
 const shortName = n => (n && n.length === 3 && /^[가-힣]+$/.test(n) ? n.slice(1) : n || '');
 const canEdit = e => (me && e.owner === me) || !!keys[e.id];
 const WHO_KEY = 'jd-who';
@@ -191,7 +191,8 @@ function setCat(box, cat) {
 }
 function setFCat(cat) {
   fCat = cat; setCat($('fCat'), cat);
-  $('fCatHint').textContent = cat === 'cong' ? '회중 모두에게 이름과 함께 보여요' : '이름과 함께 보여요' + (me ? ' · 아래 \'나만 보기\'를 켜면 나만 볼 수 있어요' : '');
+  $('fWhoWrap').hidden = cat === 'cong';
+  $('fCatHint').textContent = cat === 'cong' ? '회중 모두에게 보여요 (이름 없이)' : '이름과 함께 보여요' + (me ? ' · 아래 \'나만 보기\'를 켜면 나만 볼 수 있어요' : '');
   $('fPrivWrap').hidden = !(me && cat === 'mine') || (editId && !(me && events.find(x => x.id === editId)?.owner === me));
   renderSwatches();
 }
@@ -216,7 +217,7 @@ function openAdd(ds) {
   $('evDel').hidden = true; $('evOk').textContent = '저장';
   setFCat(lsGet('jd-last-cat') === 'mine' ? 'mine' : 'cong');
   $('evDlg').querySelector('details').open = false;
-  $('evDlg').showModal(); ($('fWho').value ? $('fText') : $('fWho')).focus();
+  $('evDlg').showModal(); (fCat === 'mine' && !$('fWho').value ? $('fWho') : $('fText')).focus();
 }
 function openEdit(id) {
   const ev = events.find(x => x.id === id); if (!ev || !canEdit(ev)) return;
@@ -232,11 +233,11 @@ function openEdit(id) {
 $('evFrm').addEventListener('submit', async e => {
   e.preventDefault();
   const who = $('fWho').value.trim(), text = $('fText').value.trim(), date = $('fDate').value;
-  if (!who) { $('evErr').textContent = ERR.WHO_EMPTY; $('fWho').focus(); return; }
+  if (!who && fCat === 'mine') { $('evErr').textContent = ERR.WHO_EMPTY; $('fWho').focus(); return; }
   if (!text) { $('evErr').textContent = '내용을 적어 주세요.'; $('fText').focus(); return; }
   if (!date) { $('evErr').textContent = '날짜를 골라 주세요.'; return; }
   const priv = !!(me && fCat === 'mine' && $('fPrivate').checked);
-  const data = { who, date, time: $('fTime').value, text, kind: fCat === 'cong' ? '회중' : '개인', color: pickColor, private: priv };
+  const data = { who: fCat === 'cong' ? '' : who, date, time: $('fTime').value, text, kind: fCat === 'cong' ? '회중' : '개인', color: pickColor, private: priv };
   $('evOk').disabled = true;
   try {
     const old = editId ? events.find(x => x.id === editId) : null;
@@ -249,7 +250,7 @@ $('evFrm').addEventListener('submit', async e => {
       toast('수정했어요');
     } else {
       await addOne(data);
-      lsSet('jd-last-cat', fCat); lsSet(WHO_KEY, who);
+      lsSet('jd-last-cat', fCat); if (who && fCat === 'mine') lsSet(WHO_KEY, who);
       const d = parse(date); toast(`${d.getMonth() + 1}월 ${d.getDate()}일에 추가했어요`);
     }
     $('evDlg').close();
@@ -289,6 +290,7 @@ function qPreview() {
     ? `<div class="qi bad">${esc(q.src)} — ${esc(q.error)}</div>`
     : `<div class="qi" style="--c:${q.color || colors[qCatOf(q)]}"><span class="qd">${qLabel(q.date)}</span>${q.time ? `<span class="qt">${q.time}</span>` : ''}<span class="qx">${esc(q.text)}</span><span class="qg">${CAT[qCatOf(q)]}${q.guessedDate ? ' · 오늘' : ''}</span></div>`).join('');
   const ok = qItems.filter(q => !q.error).length;
+  $('qWhoWrap').hidden = !(qCat === 'mine' || qItems.some(q => !q.error && qCatOf(q) === 'mine'));
   $('qOk').disabled = !ok; $('qOk').textContent = ok > 1 ? `${ok}개 추가` : '추가';
 }
 $('qIn').addEventListener('input', qPreview);
@@ -297,14 +299,14 @@ $('qCat').addEventListener('click', e => { const b = e.target.closest('[data-cat
 $('quick').addEventListener('submit', async e => {
   e.preventDefault();
   const who = $('qWho').value.trim();
-  if (!who) { toast(ERR.WHO_EMPTY); $('qWho').focus(); return; }
-  lsSet(WHO_KEY, who);
   const good = qItems.filter(q => !q.error); if (!good.length) return;
+  if (!who && good.some(q => qCatOf(q) === 'mine')) { toast(ERR.WHO_EMPTY); $('qWho').focus(); return; }
+  if (who) lsSet(WHO_KEY, who);
   $('qOk').disabled = true;
   let n = 0;
   for (const q of good) {
     const cat = qCatOf(q);
-    try { await addOne({ who, date: q.date, time: q.time, text: q.text.slice(0, 200), kind: cat === 'cong' ? '회중' : '개인', color: q.color, private: !!(me && q.private && cat === 'mine') }); n++; }
+    try { await addOne({ who: cat === 'cong' ? '' : who, date: q.date, time: q.time, text: q.text.slice(0, 200), kind: cat === 'cong' ? '회중' : '개인', color: q.color, private: !!(me && q.private && cat === 'mine') }); n++; }
     catch (x) { failed(x); break; }
   }
   if (n) {

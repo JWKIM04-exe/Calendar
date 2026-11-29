@@ -187,7 +187,8 @@ dialog.drawer{margin:0 auto 0 0;height:100dvh;max-height:100dvh;width:min(330px,
   <div class="dh"><div class="t"><h3 id="evT">일정 추가</h3></div><button type="button" class="x" data-close aria-label="닫기">×</button></div>
   <div class="body f">
     <div><div class="seg" id="fCat"><button type="button" data-cat="cong"><i></i>주덕회중</button><button type="button" data-cat="mine"><i></i>개인일정</button></div><p class="seghint" id="fCatHint"></p></div>
-    <div class="two"><div><label for="fWho">누구 일정</label><input id="fWho" maxlength="20" placeholder="이름" autocomplete="off"></div><div><label for="fText">내용</label><input id="fText" maxlength="200" autocomplete="off"></div></div>
+    <div id="fWhoWrap"><label for="fWho">누구 일정</label><input id="fWho" maxlength="20" placeholder="이름" autocomplete="off"></div>
+    <div><label for="fText">내용</label><input id="fText" maxlength="200" autocomplete="off"></div>
     <label class="chk" id="fPrivWrap"><input type="checkbox" id="fPrivate"><span><b>나만 보기</b><small>로그인한 나만 볼 수 있어요</small></span></label>
     <div class="two"><div><label for="fDate">날짜</label><input id="fDate" type="date"></div><div><label for="fTime">시간 (선택)</label><input id="fTime" type="time"></div></div>
     <details class="col"><summary>색 바꾸기 <span class="cnow" id="fColorNow"></span></summary><div class="swatches" id="fColors"></div></details>
@@ -201,7 +202,7 @@ dialog.drawer{margin:0 auto 0 0;height:100dvh;max-height:100dvh;width:min(330px,
   <div class="dh"><div class="t"><h3>빠르게 추가</h3><small>글로 적으면 날짜·시간을 알아서 넣어요</small></div><button type="button" class="x" data-close aria-label="닫기">×</button></div>
   <div class="body">
     <div class="seg" id="qCat"><button type="button" data-cat="cong"><i></i>주덕회중</button><button type="button" data-cat="mine"><i></i>개인일정</button></div>
-    <div style="margin-top:12px"><label class="lbl" for="qWho">누구 일정</label><input id="qWho" class="inp" maxlength="20" placeholder="이름" autocomplete="off"></div>
+    <div style="margin-top:12px" id="qWhoWrap"><label class="lbl" for="qWho">누구 일정 (개인일정에만 표시)</label><input id="qWho" class="inp" maxlength="20" placeholder="이름" autocomplete="off"></div>
     <textarea id="qIn" class="inp" rows="3" style="margin-top:12px" placeholder="12일 오전9시 다이소가기, 15일 오후7시 오징어먹기 빨강" enterkeyhint="done"></textarea>
     <div class="qprev" id="qPrev" aria-live="polite"></div>
     <p class="qhelp">날짜 · 시간 · 내용 · (색) 순서로 적고, 여러 개는 쉼표나 줄바꿈으로 나눠요. 날짜를 빼면 오늘, 색을 빼면 분류 색이에요. 문장에 '회중'이나 '개인'을 넣으면 그 분류로 들어가요.</p>
@@ -246,6 +247,6 @@ dialog.drawer{margin:0 auto 0 0;height:100dvh;max-height:100dvh;width:min(330px,
 </form></dialog>
 
 <div class="toast" id="toast"></div>
-<script type="module" src="app.js?v=2611292322"></script>
+<script type="module" src="app.js?v=2611292325"></script>
 </body>
 </html>
