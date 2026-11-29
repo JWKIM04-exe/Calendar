@@ -1,7 +1,7 @@
-import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300135';
-import { parseQuick } from './quick.js?v=2611300135';
-import { lunar, holidayName } from './holidays.js?v=2611300135';
-import { setup, supabaseStore, localStore, ERR, isBig } from './store.js?v=2611300135';
+import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300141';
+import { parseQuick } from './quick.js?v=2611300141';
+import { lunar, holidayName } from './holidays.js?v=2611300141';
+import { setup, supabaseStore, localStore, ERR, isBig } from './store.js?v=2611300141';
 
 /* ---------- 도구 ---------- */
 const $ = id => document.getElementById(id);

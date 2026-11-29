@@ -34,7 +34,8 @@ html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
 button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,.c:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-.app{height:100dvh;display:flex;flex-direction:column;max-width:1100px;margin:0 auto;padding-top:env(safe-area-inset-top)}
+/* 화면에 실제로 보이는 영역에 딱 맞춤 (설치한 앱에서 아래 내비게이션 바 뒤로 달력이 숨지 않게: 아래 '추가' 버튼과 같은 기준) */
+.app{position:fixed;top:0;bottom:0;left:0;right:0;margin:0 auto;max-width:1100px;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
 .banner{background:#fff3cd;color:#5c4400;padding:8px 14px;font-size:13px}
 .banner.err{background:#fde2e2;color:#7a1010}
 
@@ -353,6 +354,6 @@ dialog.drawer{margin:0 auto 0 0;height:100dvh;max-height:100dvh;width:min(330px,
 </form></dialog>
 
 <div class="toast" id="toast"></div>
-<script type="module" src="app.js?v=2611300135"></script>
+<script type="module" src="app.js?v=2611300141"></script>
 </body>
 </html>
