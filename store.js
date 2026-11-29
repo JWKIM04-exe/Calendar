@@ -16,6 +16,7 @@ export const ERR = {
   VOTE_TAKEN: '그 이름으로 다른 기기에서 이미 투표했어요. 그 기기에서 바꾸거나, 그 이름으로 로그인해서 바꿀 수 있어요.',
   NO_VOTE: '투표를 찾을 수 없어요.',
   BAD_CHOICE: '참가나 불참을 골라 주세요.',
+  NO_EVENT: '일정을 찾을 수 없어요.',
 };
 export const err = code => Object.assign(new Error(ERR[code] || code), { code });
 
@@ -79,9 +80,17 @@ export async function supabaseStore(url, key) {
       const events = [...pub, ...priv];
       const ids = events.filter(e => e.kind === '투표' || e.kind === '축구투표').map(e => e.id);
       const votes = ids.length ? await sb(`cal_votes?${G}&event_id=in.(${ids.join(',')})&select=event_id,voter,choice,reason&order=updated_at`) : [];
-      return { events, stays, memos, votes };
+      // 댓글 (주소가 너무 길지 않게 나눠서)
+      const all = events.map(e => e.id), comments = [];
+      for (let i = 0; i < all.length; i += 60) {
+        const part = all.slice(i, i + 60);
+        comments.push(...(await sb(`cal_comments?${G}&event_id=in.(${part.join(',')})&select=id,event_id,who,body,created_at&order=created_at`).catch(() => [])));
+      }
+      return { events, stays, memos, votes, comments };
     }, cb),
     vote: (eventId, voter, choice, key, reason) => after(rpc('cal_vote', { p_event: eventId, p_voter: voter, p_choice: choice, p_key: key, p_token: token, p_reason: reason || null })),
+    addComment: (eventId, who, body, key) => after(rpc('cal_add_comment', { p_event: eventId, p_who: who, p_body: body, p_key: key })),
+    deleteComment: (id, key) => after(rpc('cal_delete_comment', { p_id: id, p_key: key })),
     ensureSundays: (start, end) => rpc('cal_ensure_sundays', { p_start: start, p_end: end }).then(() => refreshAll())
       .catch(() => banner('매주 일요일 회중후대 투표를 만들려면 Supabase SQL Editor에서 supabase.sql 전체를 다시 실행해 주세요.', true)),
     version: () => sb('rpc/cal_version', { method: 'POST', body: '{}' }).catch(() => 0),
@@ -174,7 +183,14 @@ export function localStore() {
       if (choice === 'cancel') delete d.votes[k]; else d.votes[k] = { event_id: eventId, voter: v, choice, reason: choice === 'no' ? (reason || '').trim().slice(0, 100) || null : null, key: old?.key || key };
       put();
     },
+    addComment: async (eventId, who, body, key) => {
+      if (!d.events[eventId]) throw err('NO_EVENT'); if (!(who || '').trim()) throw err('WHO_EMPTY'); if (!(body || '').trim()) throw err('TEXT_EMPTY');
+      d.comments = d.comments || {}; const id = uid();
+      d.comments[id] = { event_id: eventId, who: who.trim().slice(0, 20), body: body.trim().slice(0, 300), created_at: new Date().toISOString(), key }; put(); return id;
+    },
+    deleteComment: async (id, key) => { const c = (d.comments || {})[id]; if (!c || c.key !== key) throw err('NOT_OWNER'); delete d.comments[id]; put(); },
     watchWeek: (start, end, cb) => sub(() => cb({
+      comments: Object.entries(d.comments || {}).filter(([, c]) => d.events[c.event_id] && d.events[c.event_id].date <= end && (d.events[c.event_id].end_date || d.events[c.event_id].date) >= start).map(([id, { key, ...c }]) => ({ id, ...c })).sort((a, b) => a.created_at.localeCompare(b.created_at)),
       votes: Object.values(d.votes || {}).filter(v => d.events[v.event_id] && d.events[v.event_id].date >= start && d.events[v.event_id].date <= end).map(({ key, ...v }) => v),
       events: vals(d.events).filter(e => e.date <= end && (e.end_date || e.date) >= start && (!e.private || e.owner === getMe())).map(({ key, ...e }) => e),
       stays: vals(d.stays).filter(s => s.date >= start && s.date <= end),
@@ -186,7 +202,7 @@ export function localStore() {
     addEventAnon: async e => { if (!['회중', '투표', '축구투표', '60기'].includes(e.kind) && !(e.who || '').trim()) throw err('WHO_EMPTY'); const id = uid(), token = uid(); d.events[id] = { ...e, end_date: e.end || null, owner: '', private: false, done: false, key: token }; put(); return { id, token }; },
     editEventAnon: async (id, key, e) => { const x = d.events[id]; if (!x || !x.key || x.key !== key) throw err('NOT_OWNER'); Object.assign(x, { who: e.who, date: e.date, time: e.time, text: e.text, kind: e.kind, color: e.color || null }); put(); },
     editEventAny: async (id, e) => { const x = d.events[id]; if (!x || x.private || x.auto) throw err('NOT_OWNER'); if (!['회중', '투표', '축구투표', '60기'].includes(e.kind) && !(e.who || '').trim()) throw err('WHO_EMPTY'); Object.assign(x, { who: e.who, date: e.date, end_date: e.end || null, time: e.time, text: e.text, kind: e.kind, color: e.color || null }); put(); },
-    deleteEventAny: async id => { const x = d.events[id]; if (!x || x.private || x.auto) throw err('NOT_OWNER'); delete d.events[id]; put(); },
+    deleteEventAny: async id => { const x = d.events[id]; if (!x || x.private || x.auto) throw err('NOT_OWNER'); delete d.events[id]; for (const [k, c] of Object.entries(d.comments || {})) if (c.event_id === id) delete d.comments[k]; put(); },
     deleteEventAnon: async (id, key) => { const x = d.events[id]; if (!x || !x.key || x.key !== key) throw err('NOT_OWNER'); delete d.events[id]; put(); },
     editEvent: async (id, e) => { const x = d.events[id]; if (!x || x.owner !== getMe()) throw err('NOT_OWNER'); Object.assign(x, { time: e.time, text: e.text, kind: e.kind, color: e.color || null, private: !!e.private, who: e.who || x.who, end_date: e.end || null }); put(); },
     setStay: async (member, date, stay) => { d.stays[`${member}_${date}`] = { member, date, stay }; put(); },

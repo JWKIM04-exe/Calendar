@@ -633,4 +633,48 @@ delete from cal_events h where h.auto = 'sun-hosp'
 
 create or replace function cal_version() returns int language sql stable as $$ select 11 $$;
 
+-- ===================== 댓글 =====================
+create table if not exists cal_comments (
+  id uuid primary key default gen_random_uuid(),
+  event_id uuid not null references cal_events(id) on delete cascade,
+  grp text not null,
+  who text not null check (char_length(who) between 1 and 20),
+  body text not null check (char_length(body) between 1 and 300),
+  key_hash text,
+  created_at timestamptz not null default now()
+);
+create index if not exists cal_comments_event on cal_comments (grp, event_id, created_at);
+alter table cal_comments enable row level security;
+drop policy if exists "cal read" on cal_comments;
+-- '나만 보기' 일정의 댓글은 다른 사람에게 안 보이게 (일정이 보이는 경우에만)
+create policy "cal read" on cal_comments for select to anon, authenticated
+  using (exists (select 1 from cal_events e where e.id = event_id));
+revoke all on cal_comments from anon, authenticated;
+grant select (id, event_id, grp, who, body, created_at) on cal_comments to anon, authenticated;  -- 열쇠는 안 보임
+
+create or replace function cal_add_comment(p_grp text, p_event uuid, p_who text, p_body text, p_key text)
+returns uuid language plpgsql security definer set search_path = public, extensions as $$
+declare new_id uuid;
+begin
+  if not exists (select 1 from cal_events where id = p_event and grp = p_grp) then raise exception 'NO_EVENT'; end if;
+  if coalesce(trim(p_who), '') = '' then raise exception 'WHO_EMPTY'; end if;
+  if coalesce(trim(p_body), '') = '' then raise exception 'TEXT_EMPTY'; end if;
+  insert into cal_comments (event_id, grp, who, body, key_hash)
+  values (p_event, p_grp, left(trim(p_who), 20), left(trim(p_body), 300), case when coalesce(p_key, '') <> '' then cal_hash(p_key) end)
+  returning id into new_id;
+  return new_id;
+end $$;
+
+-- 댓글은 쓴 기기(열쇠)에서만 지울 수 있음
+create or replace function cal_delete_comment(p_grp text, p_id uuid, p_key text)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  delete from cal_comments where id = p_id and grp = p_grp and key_hash is not null and key_hash = cal_hash(coalesce(p_key, ''));
+  if not found then raise exception 'NOT_OWNER'; end if;
+end $$;
+
+grant execute on function cal_add_comment(text, uuid, text, text, text) to anon, authenticated;
+grant execute on function cal_delete_comment(text, uuid, text) to anon, authenticated;
+create or replace function cal_version() returns int language sql stable as $$ select 12 $$;
+
 notify pgrst, 'reload schema';

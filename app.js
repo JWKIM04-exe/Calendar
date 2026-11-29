@@ -1,7 +1,7 @@
-import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300129';
-import { parseQuick } from './quick.js?v=2611300129';
-import { lunar, holidayName } from './holidays.js?v=2611300129';
-import { setup, supabaseStore, localStore, ERR, isBig } from './store.js?v=2611300129';
+import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300135';
+import { parseQuick } from './quick.js?v=2611300135';
+import { lunar, holidayName } from './holidays.js?v=2611300135';
+import { setup, supabaseStore, localStore, ERR, isBig } from './store.js?v=2611300135';
 
 /* ---------- 도구 ---------- */
 const $ = id => document.getElementById(id);
@@ -54,7 +54,11 @@ const DEF_COLORS = { cong: '#1f9d6b', mine: '#f08a24', vote: '#9b4fd6', soccer: 
 const COLOR_KEY = 'jd-cat-colors-v2';
 let colors = (() => { try { const c = { ...DEF_COLORS, ...JSON.parse(lsGet(COLOR_KEY)) }; if (c.soccer === '#84cc16') c.soccer = DEF_COLORS.soccer; return c; } catch { return { ...DEF_COLORS }; } })();
 let show = { cong: true, mine: true, vote: true, soccer: true, g60: true };
-let votesBy = new Map();
+let votesBy = new Map(), commentsBy = new Map();
+const openCm = new Set();  // 댓글을 펼친 일정
+const MYCM_KEY = `jd-my-comments-${group}`;
+let myCm = (() => { try { return new Set(JSON.parse(localStorage.getItem(MYCM_KEY) || '[]')); } catch { return new Set(); } })();
+const saveMyCm = () => { try { localStorage.setItem(MYCM_KEY, JSON.stringify([...myCm].slice(-500))); } catch {} };
 const DEVICE_KEY = (() => { let k = lsGet('jd-device-key'); if (!k) { k = [...crypto.getRandomValues(new Uint8Array(18))].map(b => b.toString(16).padStart(2, '0')).join(''); lsSet('jd-device-key', k); } return k; })();
 const isVote = c => c === 'vote' || c === 'soccer';
 const catOf = e => (e.kind === '60기' ? 'g60' : e.kind === '축구투표' ? 'soccer' : e.kind === '투표' ? 'vote' : e.private || e.kind === '개인' ? 'mine' : 'cong');
@@ -271,11 +275,13 @@ function watchRange() {
   if (store.ensureSundays && !ensured.has(start + end)) { ensured.add(start + end); store.ensureSundays(start, end); }
   unWatch = store.watchWeek(start, end, d => {
     events = dropHosp(d.events || []);
+    commentsBy = new Map();
+    for (const c of d.comments || []) { if (!commentsBy.has(c.event_id)) commentsBy.set(c.event_id, []); commentsBy.get(c.event_id).push(c); }
     votesBy = new Map();
     for (const v of d.votes || []) { if (!votesBy.has(v.event_id)) votesBy.set(v.event_id, []); votesBy.get(v.event_id).push(v); }
     rebuildIndex();
     if (!moving) renderMonths();
-    if ($('dayDlg').open && !['vWho', 'vReason'].includes(document.activeElement?.id)) renderDay();
+    if ($('dayDlg').open && !['vWho', 'vReason'].includes(document.activeElement?.id) && !document.activeElement?.classList.contains('cmf')) renderDay();
   });
 }
 
@@ -299,12 +305,56 @@ function renderDay() {
         <div class="vbtns"><button class="yes ${myc === 'yes' ? 'on' : ''}" data-vote="${esc(e.id)}" data-ch="yes" aria-pressed="${myc === 'yes'}">참가 <span>${ys.length}</span></button><button class="no ${myc === 'no' ? 'on' : ''}" data-vote="${esc(e.id)}" data-ch="no" aria-pressed="${myc === 'no'}">불참 <span>${ns.length}</span></button></div>
         ${reasonFor === e.id ? `<div class="vreason"><input id="vReason" class="inp" maxlength="100" placeholder="불참 이유 (선택)" value="${esc(vs.find(v => v.voter === mineName)?.reason || '')}" enterkeyhint="done"><div class="row" style="margin-top:8px">${myc === 'no' ? `<button class="btn" data-vcancel="${esc(e.id)}">투표 취소</button>` : `<button class="btn" data-vclose="1">닫기</button>`}<button class="btn pri" data-vno="${esc(e.id)}">${myc === 'no' ? '이유 저장' : '불참으로 투표'}</button></div></div>` : ''}
         <div class="vnames"><div class="vy"><b>참가</b> ${ys.length ? ys.map(v => esc(v.voter)).join(', ') : '아직 없음'}</div><div class="vn"><b>불참</b> ${ns.length ? ns.map(v => esc(v.voter) + (v.reason ? ` <span class="rs">(${esc(v.reason)})</span>` : '')).join(', ') : '아직 없음'}</div></div>
-        </div>${canEdit(e) ? `<button class="go" data-edit="${esc(e.id)}">수정</button>` : ''}</li>`;
+        ${cmPanel(e)}</div>${acts(e)}</li>`;
     }
-    return `<li style="--c:${colorOfEv(e)}"><span class="bar"></span><div class="tx"><small>${sub}</small><b>${esc(e.text)}</b></div>${canEdit(e) ? `<button class="go" data-edit="${esc(e.id)}">수정</button>` : ''}</li>`;
+    return `<li style="--c:${colorOfEv(e)}"><span class="bar"></span><div class="tx"><small>${sub}</small><b>${esc(e.text)}</b>${cmPanel(e)}</div>${acts(e)}</li>`;
   }).join('') : '<li class="empty">일정이 없어요</li>';
 }
 $('dList').addEventListener('input', e => { if (e.target.id === 'vWho' && saveOn()) lsSet(WHO_KEY, e.target.value.trim()); });
+
+/* ---------- 댓글 ---------- */
+const cmTime = iso => { const d = new Date(iso), t = new Date(); const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`; return ymd(d) === ymd(t) ? hm : `${d.getMonth() + 1}/${d.getDate()} ${hm}`; };
+function acts(e) {
+  const n = (commentsBy.get(e.id) || []).length;
+  return `<div class="acts">${canEdit(e) ? `<button class="go" data-edit="${esc(e.id)}">수정</button>` : ''}<button class="go cm ${openCm.has(e.id) ? 'on' : ''}" data-cm="${esc(e.id)}" aria-expanded="${openCm.has(e.id)}">댓글${n ? ' ' + n : ''}</button></div>`;
+}
+function cmPanel(e) {
+  if (!openCm.has(e.id)) return '';
+  const list = commentsBy.get(e.id) || [];
+  const who = me ? myInfo()?.name : voterName();
+  return `<div class="cms">${list.length ? list.map(c => `<div class="cmi"><b>${esc(c.who)}</b><span class="cb">${esc(c.body)}</span><span class="ct">${cmTime(c.created_at)}</span>${myCm.has(c.id) ? `<button class="cx" data-cmdel="${esc(c.id)}" aria-label="댓글 지우기">×</button>` : ''}</div>`).join('') : '<p class="cme">아직 댓글이 없어요</p>'}
+    <div class="cmrow">${me ? '' : `<input class="inp cmf cmw" data-cmwho="${esc(e.id)}" maxlength="20" placeholder="이름" value="${esc(who || '')}" autocomplete="off">`}<input class="inp cmf" data-cmin="${esc(e.id)}" maxlength="300" placeholder="댓글 쓰기" autocomplete="off" enterkeyhint="send"><button class="btn pri" data-cmsend="${esc(e.id)}">등록</button></div></div>`;
+}
+async function sendComment(id, btn) {
+  const box = $('dList').querySelector(`[data-cmin="${id}"]`), body = (box?.value || '').trim();
+  const who = me ? myInfo()?.name : ($('dList').querySelector(`[data-cmwho="${id}"]`)?.value || '').trim();
+  if (!who) { toast('이름을 적어 주세요'); $('dList').querySelector(`[data-cmwho="${id}"]`)?.focus(); return; }
+  if (!body) { box?.focus(); return; }
+  if (!me && saveOn()) lsSet(WHO_KEY, who);
+  if (btn) btn.disabled = true;
+  try {
+    const cid = await store.addComment(id, who, body, DEVICE_KEY);
+    if (cid) { myCm.add(cid); saveMyCm(); }
+    if (box) box.value = '';
+    document.activeElement?.blur?.();
+    renderDay();
+  } catch (x) { failed(x); toast(x.message); }
+  finally { if (btn) btn.disabled = false; }
+}
+$('dList').addEventListener('click', async e => {
+  const t = e.target.closest('[data-cm]');
+  if (t) { const id = t.dataset.cm; openCm.has(id) ? openCm.delete(id) : openCm.add(id); renderDay(); if (openCm.has(id)) $('dList').querySelector(`[data-cmin="${id}"]`)?.focus(); return; }
+  const sb = e.target.closest('[data-cmsend]'); if (sb) { sendComment(sb.dataset.cmsend, sb); return; }
+  const db = e.target.closest('[data-cmdel]');
+  if (db) {
+    try { await store.deleteComment(db.dataset.cmdel, DEVICE_KEY); myCm.delete(db.dataset.cmdel); saveMyCm(); toast('댓글을 지웠어요'); renderDay(); }
+    catch (x) { toast(x.message); }
+  }
+});
+$('dList').addEventListener('keydown', e => {
+  const id = e.target.dataset?.cmin;
+  if (id && e.key === 'Enter' && !e.isComposing) { e.preventDefault(); sendComment(id, $('dList').querySelector(`[data-cmsend="${id}"]`)); }
+});
 async function sendVote(id, choice, reason, btn, whoInput = $('vWho')) {
   const name = me ? myInfo()?.name : (whoInput?.value.trim() || '');
   if (!name) { toast('투표할 이름을 적어 주세요'); whoInput?.focus(); return false; }
@@ -753,7 +803,7 @@ try {
   store = localStore();
 }
 store.setToken(session?.token || null);
-if (store.version) store.version().then(v => { if ((+v || 0) < 11) banner('서버 설정이 최신이 아니에요. Supabase SQL Editor에서 supabase.sql 전체를 다시 실행한 뒤 ↻ 새로고침해 주세요.', true, true); });
+if (store.version) store.version().then(v => { if ((+v || 0) < 12) banner('서버 설정이 최신이 아니에요. Supabase SQL Editor에서 supabase.sql 전체를 다시 실행한 뒤 ↻ 새로고침해 주세요.', true, true); });
 renderMonths(); center();
 requestAnimationFrame(center);
 watchRange();

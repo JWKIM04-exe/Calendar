@@ -117,6 +117,19 @@ dialog.sheet{margin:auto auto 0;width:min(560px,100vw);border-radius:22px 22px 0
 .list .tx small{display:block;font-size:12.5px;color:var(--sub)}
 .list .tx b{font-weight:600;font-size:16px;word-break:break-word}
 .list .go{font-size:13px;color:var(--acc);padding:8px 10px;border-radius:8px;flex:none}
+.list li{align-items:flex-start}
+.list .acts{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex:none;align-self:flex-start}
+.list .go.cm{color:var(--sub)}.list .go.cm.on{color:var(--acc);font-weight:700}
+.cms{margin-top:10px;padding:8px 10px;border-radius:12px;background:var(--field)}
+.cmi{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:baseline;gap:6px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px;line-height:1.45}
+.cmi b{font-weight:700;font-size:13.5px;white-space:nowrap}.cmi .cb{min-width:0;word-break:break-word}
+.cmi .ct{font-size:11.5px;color:var(--sub)}
+.cmi .cx{color:var(--sub);font-size:18px;line-height:1;padding:0 4px}
+.cme{margin:4px 0 6px;font-size:13px;color:var(--sub)}
+.cmrow{display:flex;gap:6px;margin-top:8px}
+.cmrow .inp{min-height:40px;background:var(--sheet);font-size:15px;padding:0 10px}
+.cmrow .cmw{flex:0 0 76px}.cmrow [data-cmin]{flex:1}
+.cmrow .btn{height:40px;padding:0 12px;font-size:14px;flex:none}
 .list .empty{color:var(--sub);justify-content:center;padding:22px 0;border:0}
 .btn{height:48px;padding:0 20px;border-radius:24px;font-weight:600;font-size:16px;background:var(--field)}
 .btn.pri{background:var(--acc);color:#fff}
@@ -340,6 +353,6 @@ dialog.drawer{margin:0 auto 0 0;height:100dvh;max-height:100dvh;width:min(330px,
 </form></dialog>
 
 <div class="toast" id="toast"></div>
-<script type="module" src="app.js?v=2611300129"></script>
+<script type="module" src="app.js?v=2611300135"></script>
 </body>
 </html>
