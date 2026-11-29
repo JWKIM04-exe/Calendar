@@ -1,7 +1,7 @@
-import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300011';
-import { parseQuick } from './quick.js?v=2611300011';
-import { lunar, holidayName } from './holidays.js?v=2611300011';
-import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611300011';
+import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300014';
+import { parseQuick } from './quick.js?v=2611300014';
+import { lunar, holidayName } from './holidays.js?v=2611300014';
+import { setup, supabaseStore, localStore, ERR } from './store.js?v=2611300014';
 
 /* ---------- 도구 ---------- */
 const $ = id => document.getElementById(id);
@@ -46,6 +46,12 @@ const shortName = n => (n && n.length === 3 && /^[가-힣]+$/.test(n) ? n.slice(
 const canEdit = e => (me && e.owner === me) || !!keys[e.id];
 const WHO_KEY = 'jd-who';
 const defaultWho = () => (me ? myInfo()?.name : '') || lsGet(WHO_KEY) || '';
+// '이름 저장하기' 체크: 켜면 이 기기에 이름을 기억, 끄면 지움
+const saveOn = () => lsGet('jd-who-save') !== '0';
+function rememberWho(name, on) {
+  lsSet('jd-who-save', on ? '1' : '0');
+  if (on && name) lsSet(WHO_KEY, name); else if (!on) lsDel(WHO_KEY);
+}
 // 사람별 개인일정 기본색: 이름으로 정해지고(김지웅은 파랑), 메뉴에서 바꿀 수 있음
 const PERSON_PALETTE = ['#2f6fdf', '#f08a24', '#d23c7a', '#e5484d', '#2aa6b8', '#d6a21f', '#5b5bd6', '#a0522d', '#7cb518', '#c2410c', '#0f766e'];
 const PERSON_FIXED = { '김지웅': '#2f6fdf' };
@@ -211,12 +217,12 @@ function renderDay() {
     return `<li style="--c:${colorOfEv(e)}"><span class="bar"></span><div class="tx"><small>${sub}</small><b>${esc(e.text)}</b></div>${canEdit(e) ? `<button class="go" data-edit="${esc(e.id)}">수정</button>` : ''}</li>`;
   }).join('') : '<li class="empty">일정이 없어요</li>';
 }
-$('dList').addEventListener('input', e => { if (e.target.id === 'vWho') lsSet(WHO_KEY, e.target.value.trim()); });
+$('dList').addEventListener('input', e => { if (e.target.id === 'vWho' && saveOn()) lsSet(WHO_KEY, e.target.value.trim()); });
 $('dList').addEventListener('click', async e => {
   const b = e.target.closest('[data-vote]'); if (!b) return;
   const name = me ? myInfo()?.name : ($('vWho')?.value.trim() || '');
   if (!name) { toast('투표할 이름을 적어 주세요'); $('vWho')?.focus(); return; }
-  if (!me) lsSet(WHO_KEY, name);
+  if (!me && saveOn()) lsSet(WHO_KEY, name);
   const id = b.dataset.vote, cur = (votesBy.get(id) || []).find(v => v.voter === name)?.choice;
   const choice = cur === b.dataset.ch ? 'cancel' : b.dataset.ch;
   b.disabled = true;
@@ -256,7 +262,7 @@ $('fCat').addEventListener('click', e => { const b = e.target.closest('[data-cat
 
 function openAdd(ds) {
   editId = null; pickColor = null;
-  $('fWho').value = defaultWho(); $('fPrivate').checked = false;
+  $('fWho').value = defaultWho(); $('fPrivate').checked = false; $('fWhoSave').checked = saveOn();
   const d = parse(ds);
   $('evT').textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 일정 추가`;
   $('fText').value = ''; $('fTime').value = ''; $('fDate').value = ds; $('evErr').textContent = '';
@@ -268,7 +274,7 @@ function openAdd(ds) {
 function openEdit(id) {
   const ev = events.find(x => x.id === id); if (!ev || !canEdit(ev)) return;
   editId = id; pickColor = ev.color || null;
-  $('fWho').value = whoOf(ev); $('fPrivate').checked = !!ev.private;
+  $('fWho').value = whoOf(ev); $('fPrivate').checked = !!ev.private; $('fWhoSave').checked = saveOn();
   $('evT').textContent = '일정 수정';
   $('fText').value = ev.text || ''; $('fTime').value = ev.time || ''; $('fDate').value = ev.date; $('evErr').textContent = '';
   $('evDel').hidden = false; $('evOk').textContent = '수정';
@@ -296,7 +302,7 @@ $('evFrm').addEventListener('submit', async e => {
       toast('수정했어요');
     } else {
       await addOne(data);
-      lsSet('jd-last-cat', fCat); if (who && fCat === 'mine') lsSet(WHO_KEY, who);
+      lsSet('jd-last-cat', fCat); if (fCat === 'mine') rememberWho(who, $('fWhoSave').checked);
       const d = parse(date); toast(`${d.getMonth() + 1}월 ${d.getDate()}일에 추가했어요`);
     }
     $('evDlg').close();
@@ -351,7 +357,7 @@ $('quick').addEventListener('submit', async e => {
   const who = $('qWho').value.trim();
   const good = qItems.filter(q => !q.error); if (!good.length) return;
   if (!who && good.some(q => qCatOf(q) === 'mine')) { toast(ERR.WHO_EMPTY); $('qWho').focus(); return; }
-  if (who) lsSet(WHO_KEY, who);
+  if (!$('qWhoWrap').hidden) rememberWho(who, $('qWhoSave').checked);
   $('qOk').disabled = true;
   let n = 0;
   for (const q of good) {
@@ -368,7 +374,7 @@ $('quick').addEventListener('submit', async e => {
   $('qOk').disabled = !qItems.some(q => !q.error);
 });
 $('quickBtn').addEventListener('click', () => {
-  $('qWho').value = $('qWho').value || defaultWho();
+  $('qWho').value = $('qWho').value || defaultWho(); $('qWhoSave').checked = saveOn();
   setCat($('qCat'), qCat); qPreview(); $('qDlg').showModal(); $('qIn').focus();
 });
 
