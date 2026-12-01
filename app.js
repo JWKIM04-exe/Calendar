@@ -1,7 +1,7 @@
-import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2612011542';
-import { parseQuick } from './quick.js?v=2612011542';
-import { lunar, holidayName } from './holidays.js?v=2612011542';
-import { setup, supabaseStore, localStore, ERR, isBig } from './store.js?v=2612011542';
+import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2612012216';
+import { parseQuick } from './quick.js?v=2612012216';
+import { lunar, holidayName } from './holidays.js?v=2612012216';
+import { setup, supabaseStore, localStore, ERR, isBig } from './store.js?v=2612012216';
 
 /* ---------- 도구 ---------- */
 const $ = id => document.getElementById(id);
@@ -54,6 +54,8 @@ const DEF_COLORS = { cong: '#1f9d6b', mine: '#f08a24', vote: '#9b4fd6', soccer: 
 const COLOR_KEY = 'jd-cat-colors-v2';
 let colors = (() => { try { const c = { ...DEF_COLORS, ...JSON.parse(lsGet(COLOR_KEY)) }; if (c.soccer === '#84cc16') c.soccer = DEF_COLORS.soccer; return c; } catch { return { ...DEF_COLORS }; } })();
 let show = { cong: true, mine: true, vote: true, soccer: true, g60: true };
+const picked = new Set();   // 누른 분류만 보기 (아무것도 안 누르면 전체)
+const applyPick = () => { for (const k of Object.keys(show)) show[k] = !picked.size || picked.has(k); };
 let votesBy = new Map(), commentsBy = new Map();
 const openCm = new Set();  // 댓글을 펼친 일정
 const MYCM_KEY = `jd-my-comments-${group}`;
@@ -254,12 +256,14 @@ addEventListener('keydown', e => {
 
 /* ---------- 분류 버튼 ---------- */
 function renderLegend() {
-  $('legend').innerHTML = Object.keys(CAT).map(k => `<button class="lg ${show[k] ? '' : 'off'} ${k === 'mine' ? 'multi' : ''}" data-lg="${k}" style="--c:${colors[k]}" aria-pressed="${show[k]}"><i></i>${CAT[k]}</button>`).join('');
+  $('legend').innerHTML = Object.keys(CAT).map(k => `<button class="lg ${picked.has(k) ? 'on' : picked.size ? 'off' : ''} ${k === 'mine' ? 'multi' : ''}" data-lg="${k}" style="--c:${colors[k]}" aria-pressed="${picked.has(k)}"><i></i>${CAT[k]}</button>`).join('');
 }
 $('legend').addEventListener('click', e => {
   const b = e.target.closest('[data-lg]'); if (!b) return;
-  const k = b.dataset.lg; show[k] = !show[k];
-  if (!Object.values(show).some(Boolean)) show[k] = true;
+  const k = b.dataset.lg;
+  if (picked.has(k)) picked.delete(k); else picked.add(k);
+  if (picked.size === Object.keys(show).length) picked.clear();   // 다 고르면 전체 보기로
+  applyPick();
   renderLegend(); rebuildIndex(); renderMonths();
 });
 
