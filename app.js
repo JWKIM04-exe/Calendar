@@ -1,7 +1,7 @@
-import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2612011522';
-import { parseQuick } from './quick.js?v=2612011522';
-import { lunar, holidayName } from './holidays.js?v=2612011522';
-import { setup, supabaseStore, localStore, ERR, isBig } from './store.js?v=2612011522';
+import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2612011542';
+import { parseQuick } from './quick.js?v=2612011542';
+import { lunar, holidayName } from './holidays.js?v=2612011542';
+import { setup, supabaseStore, localStore, ERR, isBig } from './store.js?v=2612011542';
 
 /* ---------- 도구 ---------- */
 const $ = id => document.getElementById(id);
@@ -270,10 +270,10 @@ let reasonFor = null;  // 불참 이유를 적는 중인 투표
 let wFrom = null, wTo = null, lastSig = '';   // 지금 불러와 둔 달 범위
 function watchRange(force) {
   if (!store) return;
-  // 앞뒤 2달까지 이미 불러와 있으면 그대로 (넘기자마자 바로 보이게 미리 앞뒤 3달씩 받아 둠)
+  // 1년치(앞뒤 6달)를 한 번에 받아 둠. 앞뒤 2달이 그 안에 있으면 다시 받지 않음
   if (!force && unWatch && wFrom && addMonths(mCur, -2) >= wFrom && addMonths(mCur, 2) <= wTo) return;
   if (unWatch) unWatch();
-  wFrom = addMonths(mCur, -3); wTo = addMonths(mCur, 3);
+  wFrom = addMonths(mCur, -6); wTo = addMonths(mCur, 6);
   const start = ymd(gridStart(wFrom)), end = ymd(addDays(gridStart(addMonths(wTo, 1)), 6));
   // 매주 일요일 '회중후대' 투표 (서버가 없는 것만 만듦)
   if (store.ensureSundays && !ensured.has(start + end)) { ensured.add(start + end); store.ensureSundays(start, end); }

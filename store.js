@@ -82,11 +82,13 @@ export async function supabaseStore(url, key) {
       // 투표·댓글은 한꺼번에 (댓글은 주소가 너무 길지 않게 나눠서)
       const all = events.map(e => e.id), parts = [];
       for (let i = 0; i < all.length; i += 60) parts.push(all.slice(i, i + 60));
-      const [votes, ...cms] = await Promise.all([
-        ids.length ? sb(`cal_votes?${G}&event_id=in.(${ids.join(',')})&select=event_id,voter,choice,reason&order=updated_at`) : [],
-        ...parts.map(part => sb(`cal_comments?${G}&event_id=in.(${part.join(',')})&select=id,event_id,who,body,created_at&order=created_at`).catch(() => [])),
+      const vparts = [];
+      for (let i = 0; i < ids.length; i += 60) vparts.push(ids.slice(i, i + 60));
+      const [vs, cms] = await Promise.all([
+        Promise.all(vparts.map(part => sb(`cal_votes?${G}&event_id=in.(${part.join(',')})&select=event_id,voter,choice,reason&order=updated_at`))),
+        Promise.all(parts.map(part => sb(`cal_comments?${G}&event_id=in.(${part.join(',')})&select=id,event_id,who,body,created_at&order=created_at`).catch(() => []))),
       ]);
-      return { events, stays, memos, votes, comments: cms.flat() };
+      return { events, stays, memos, votes: vs.flat(), comments: cms.flat() };
     }, cb),
     vote: (eventId, voter, choice, key, reason) => after(rpc('cal_vote', { p_event: eventId, p_voter: voter, p_choice: choice, p_key: key, p_token: token, p_reason: reason || null })),
     addComment: (eventId, who, body, key) => after(rpc('cal_add_comment', { p_event: eventId, p_who: who, p_body: body, p_key: key })),
