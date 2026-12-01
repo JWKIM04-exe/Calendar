@@ -1,7 +1,7 @@
-import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2611300141';
-import { parseQuick } from './quick.js?v=2611300141';
-import { lunar, holidayName } from './holidays.js?v=2611300141';
-import { setup, supabaseStore, localStore, ERR, isBig } from './store.js?v=2611300141';
+import { SUPABASE_URL, SUPABASE_KEY, DEFAULT_GROUP } from './config.js?v=2612011522';
+import { parseQuick } from './quick.js?v=2612011522';
+import { lunar, holidayName } from './holidays.js?v=2612011522';
+import { setup, supabaseStore, localStore, ERR, isBig } from './store.js?v=2612011522';
 
 /* ---------- 도구 ---------- */
 const $ = id => document.getElementById(id);
@@ -267,13 +267,20 @@ $('legend').addEventListener('click', e => {
 let unWatch = null;
 const ensured = new Set();  // 범위별로 한 번만 (새로고침하면 다시 확인)
 let reasonFor = null;  // 불참 이유를 적는 중인 투표
-function watchRange() {
+let wFrom = null, wTo = null, lastSig = '';   // 지금 불러와 둔 달 범위
+function watchRange(force) {
   if (!store) return;
+  // 앞뒤 2달까지 이미 불러와 있으면 그대로 (넘기자마자 바로 보이게 미리 앞뒤 3달씩 받아 둠)
+  if (!force && unWatch && wFrom && addMonths(mCur, -2) >= wFrom && addMonths(mCur, 2) <= wTo) return;
   if (unWatch) unWatch();
-  const start = ymd(gridStart(addMonths(mCur, -1))), end = ymd(addDays(gridStart(addMonths(mCur, 2)), 6));
+  wFrom = addMonths(mCur, -3); wTo = addMonths(mCur, 3);
+  const start = ymd(gridStart(wFrom)), end = ymd(addDays(gridStart(addMonths(wTo, 1)), 6));
   // 매주 일요일 '회중후대' 투표 (서버가 없는 것만 만듦)
   if (store.ensureSundays && !ensured.has(start + end)) { ensured.add(start + end); store.ensureSundays(start, end); }
   unWatch = store.watchWeek(start, end, d => {
+    const sig = JSON.stringify(d);
+    if (sig === lastSig) return;   // 바뀐 게 없으면 다시 그리지 않음 (깜빡임 방지)
+    lastSig = sig;
     events = dropHosp(d.events || []);
     commentsBy = new Map();
     for (const c of d.comments || []) { if (!commentsBy.has(c.event_id)) commentsBy.set(c.event_id, []); commentsBy.get(c.event_id).push(c); }
@@ -683,7 +690,7 @@ function setSession(id, token) {
   session = id ? { id, token } : null; me = id || null;
   store.setToken(token || null);
   if (session) lsSet(SESS_KEY, JSON.stringify(session)); else lsDel(SESS_KEY);
-  updatePill(); renderMenu(); watchRange(); renderNag();
+  updatePill(); renderMenu(); watchRange(true); renderNag();
 }
 let joinMode = 'login';
 function joinShow(mode) {
